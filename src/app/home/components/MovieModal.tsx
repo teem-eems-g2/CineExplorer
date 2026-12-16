@@ -249,13 +249,21 @@ export default function MovieModal({ movie, onClose }: MovieModalProps) {
             <div className="rounded-2xl bg-cine-surface/80 border border-white/[0.08] p-4 flex items-center justify-between">
               <div>
                 <p className="text-[10px] font-body font-bold uppercase tracking-widest text-cine-muted mb-1">
-                  IMDb Rating
+                  IMDb / Audience Score
                 </p>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-display font-extrabold text-2xl text-cine-gold tabular-nums">
-                    {movie.rating.toFixed(1)}
-                  </span>
-                  <span className="text-xs text-cine-muted">/ 10</span>
+                  {movie.rating > 0 ? (
+                    <>
+                      <span className="font-display font-extrabold text-2xl text-cine-gold tabular-nums">
+                        {movie.rating.toFixed(1)}
+                      </span>
+                      <span className="text-xs text-cine-muted">/ 10</span>
+                    </>
+                  ) : (
+                    <span className="font-display font-bold text-lg text-cine-primary">
+                      Awaiting Release
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="flex gap-1">
@@ -263,7 +271,9 @@ export default function MovieModal({ movie, onClose }: MovieModalProps) {
                   <StarIcon
                     key={i}
                     className={`w-4 h-4 ${
-                      i < Math.round(movie.rating / 2) ? 'text-cine-gold' : 'text-cine-gold/20'
+                      movie.rating > 0 && i < Math.round(movie.rating / 2)
+                        ? 'text-cine-gold'
+                        : 'text-cine-gold/20'
                     }`}
                   />
                 ))}

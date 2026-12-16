@@ -6,6 +6,7 @@ import MovieModal from './MovieModal';
 import MoviePosterCard from '@/components/MoviePosterCard';
 import { allMovies, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
+import { getAvailableYears, resolveEffectiveReleaseIso } from '@/lib/movieCatalog';
 
 const GENRES = [
   'All',
@@ -19,7 +20,6 @@ const GENRES = [
   'Animation',
 ];
 const FILTERS = ['Popular', 'Top Rated', 'Latest'];
-const YEARS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019'];
 
 export default function GenreSection() {
   const [activeGenre, setActiveGenre] = useState('All');
@@ -27,27 +27,37 @@ export default function GenreSection() {
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
-  const { isInWatchlist, toggleWatchlist, openTrailer } = useWatchlist();
+  const { isInWatchlist, toggleWatchlist, openTrailer, region } = useWatchlist();
+
+  const availableYears = useMemo(() => getAvailableYears(allMovies), []);
 
   const filtered = useMemo(() => {
     let list = allMovies.filter((m) => {
       if (activeGenre !== 'All' && !m.genres.includes(activeGenre)) return false;
-      if (selectedYear && m.year !== selectedYear) return false;
+      const iso = resolveEffectiveReleaseIso(m, region);
+      const year = iso ? iso.slice(0, 4) : m.year;
+      if (selectedYear && year !== selectedYear) return false;
       return true;
     });
 
     if (activeFilter === 'Popular') {
-      list = [...list].sort((a, b) => b.rating - a.rating);
+      list = [...list].sort(
+        (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || b.rating - a.rating
+      );
     } else if (activeFilter === 'Top Rated') {
       list = [...list].sort(
-        (a, b) => (b.rating >= 8.5 ? 1 : 0) - (a.rating >= 8.5 ? 1 : 0) || b.rating - a.rating
+        (a, b) => b.rating - a.rating || (b.voteCount ?? 0) - (a.voteCount ?? 0)
       );
     } else if (activeFilter === 'Latest') {
-      list = [...list].sort((a, b) => parseInt(b.year, 10) - parseInt(a.year, 10));
+      list = [...list].sort((a, b) => {
+        const isoA = resolveEffectiveReleaseIso(a, region) || `${a.year}-01-01`;
+        const isoB = resolveEffectiveReleaseIso(b, region) || `${b.year}-01-01`;
+        return isoB.localeCompare(isoA);
+      });
     }
 
     return list;
-  }, [activeGenre, activeFilter, selectedYear]);
+  }, [activeGenre, activeFilter, selectedYear, region]);
 
   const displayedMovies = filtered.slice(0, visibleCount);
   const hasMore = visibleCount < filtered.length;
@@ -139,7 +149,7 @@ export default function GenreSection() {
                   aria-label="Filter by year"
                 >
                   <option value="">All Years</option>
-                  {YEARS.map((y) => (
+                  {availableYears.map((y) => (
                     <option key={y} value={y} className="bg-cine-bg text-cine-foreground">
                       {y}
                     </option>

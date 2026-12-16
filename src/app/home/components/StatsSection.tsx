@@ -11,10 +11,15 @@ interface StatItem {
 }
 
 const stats: StatItem[] = [
-  { value: 10000, suffix: '+', label: 'Movies & Shows', description: 'Across eras and genres' },
-  { value: 50, suffix: '+', label: 'Categories', description: 'From classics to avant-garde' },
-  { value: 98, suffix: '%', label: 'Metadata Match', description: 'TMDB & OMDb live sync' },
-  { value: 4, suffix: 'M+', label: 'Daily Queries', description: 'Across global cinema' },
+  { value: 10000, suffix: '+', label: 'Global Catalog', description: 'Indexed via TMDB & OMDb' },
+  { value: 50, suffix: '+', label: 'Genres & Eras', description: 'From classics to avant-garde' },
+  { value: 15, suffix: 'm', label: 'Release Refresh', description: 'Automatic calendar sync' },
+  {
+    value: 5,
+    suffix: ' Regions',
+    label: 'Regional Rollouts',
+    description: 'Localized release tracking',
+  },
 ];
 
 function useCountUp(target: number, duration = 1400, active: boolean) {

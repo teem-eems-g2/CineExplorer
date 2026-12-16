@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
   MagnifyingGlassIcon,
@@ -13,8 +13,9 @@ import {
 } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
-import { searchMovies, type Movie, allMovies, featuredMovie } from '@/data/Movies';
+import { searchMovies, type Movie, featuredMovie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
+import { isMovieUpcoming } from '@/lib/movieCatalog';
 import MovieModal from './MovieModal';
 
 interface HeroSlide {
@@ -23,37 +24,12 @@ interface HeroSlide {
   backdrop: string;
 }
 
-function resolveSlideMovie(id: number): Movie {
-  if (id === featuredMovie.id) return featuredMovie;
-  return allMovies.find((m) => m.id === id) || featuredMovie;
-}
-
-const HERO_SLIDES: HeroSlide[] = [
-  {
-    movie: resolveSlideMovie(101),
-    eyebrow: "Editor's Spotlight · 2024",
-    backdrop:
-      featuredMovie.backdrop ||
-      'https://m.media-amazon.com/images/M/MV5BNTc0YmQxMjEtODI5MC00NjFiLTlkMWUtOGQ5NjFmYWUyZGJhXkEyXkFqcGc@._V1_FMjpg_UX1920_.jpg',
-  },
-  {
-    movie: resolveSlideMovie(301),
-    eyebrow: 'In Theaters · 2025',
-    backdrop: resolveSlideMovie(301).poster,
-  },
-  {
-    movie: resolveSlideMovie(303),
-    eyebrow: 'Action Premiere · 2025',
-    backdrop: resolveSlideMovie(303).poster,
-  },
-];
-
 const SUGGESTIONS = [
   'Gladiator II',
   'Wicked',
-  'Alien: Romulus',
-  'Dune',
   'Oppenheimer',
+  'Dune',
+  'Project Hail Mary',
   'The Substance',
 ];
 
@@ -66,7 +42,45 @@ export default function HeroSection() {
   const [isSearching, setIsSearching] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { openTrailer, isInWatchlist, toggleWatchlist, tmdbKey, openRoulette } = useWatchlist();
+  const {
+    openTrailer,
+    isInWatchlist,
+    toggleWatchlist,
+    tmdbKey,
+    openRoulette,
+    categoryFeeds,
+    region,
+  } = useWatchlist();
+
+  // Build spotlight slides dynamically from Featured Film + live/date-sorted New Releases
+  const heroSlides: HeroSlide[] = useMemo(() => {
+    const newReleases = categoryFeeds.now_playing.movies;
+    const upcoming = categoryFeeds.upcoming.movies;
+
+    const candidates: Movie[] = [featuredMovie];
+    for (const m of [...newReleases, ...upcoming]) {
+      if (candidates.length >= 3) break;
+      if (!candidates.some((c) => c.id === m.id)) {
+        candidates.push(m);
+      }
+    }
+
+    return candidates.map((movie, idx) => {
+      const upcomingFlag = isMovieUpcoming(movie, new Date(), 'UTC', region);
+      const eyebrow =
+        idx === 0
+          ? `Editor's Spotlight · ${movie.year}`
+          : upcomingFlag
+            ? `Coming Soon · ${movie.releaseDate}`
+            : `Now Playing · ${movie.year}`;
+
+      return {
+        movie,
+        eyebrow,
+        backdrop: movie.backdrop || movie.poster,
+      };
+    });
+  }, [categoryFeeds.now_playing.movies, categoryFeeds.upcoming.movies, region]);
 
   useEffect(() => {
     if (
@@ -76,10 +90,10 @@ export default function HeroSection() {
       return;
     }
     const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+      setActiveSlide((prev) => (prev + 1) % heroSlides.length);
     }, 8500);
     return () => clearInterval(timer);
-  }, []);
+  }, [heroSlides.length]);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -170,7 +184,7 @@ export default function HeroSection() {
           }
         }
       } catch {
-        // Ignore network errors and fall back to browsing
+        // Fallback to browsing below
       } finally {
         setIsSearching(false);
       }
@@ -188,14 +202,15 @@ export default function HeroSection() {
     inputRef.current?.focus();
   };
 
-  const currentSlide = HERO_SLIDES[activeSlide];
+  const safeSlideIndex = activeSlide % heroSlides.length;
+  const currentSlide = heroSlides[safeSlideIndex];
   const slideMovie = currentSlide.movie;
   const slideInWatchlist = isInWatchlist(slideMovie.id);
 
   return (
     <>
       <section
-        className="relative min-h-[820px] lg:min-h-[880px] flex flex-col justify-center overflow-hidden bg-cine-bg pt-24 pb-16"
+        className="relative min-h-[780px] lg:min-h-[840px] flex flex-col justify-center overflow-hidden bg-cine-bg pt-24 pb-14"
         aria-label="Hero section"
       >
         {/* Cinematic Ambient Backdrop */}
@@ -222,7 +237,7 @@ export default function HeroSection() {
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 w-full">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            {/* Left Column: Editorial Headline + Search */}
+            {/* Left Column */}
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-xs font-body mb-6">
                 <span className="w-1.5 h-1.5 rounded-full bg-cine-primary" />
@@ -230,7 +245,7 @@ export default function HeroSection() {
                   {currentSlide.eyebrow}
                 </span>
                 <span className="text-white/20">·</span>
-                <span className="text-cine-foreground/80 font-medium truncate max-w-[190px] sm:max-w-none">
+                <span className="text-cine-foreground/80 font-medium truncate max-w-[180px] sm:max-w-none">
                   {slideMovie.title}
                 </span>
               </div>
@@ -244,8 +259,8 @@ export default function HeroSection() {
               </h1>
 
               <p className="hero-sub max-w-xl mb-8">
-                Search thousands of films, explore curated double bills, watch official HD trailers,
-                and build your personal cinema watchlist.
+                Track current theatrical releases, explore curated double bills, watch official HD
+                trailers, and curate your personal watchlist.
               </p>
 
               {/* Search Bar */}
@@ -365,10 +380,16 @@ export default function HeroSection() {
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2 mt-1">
-                                  <span className="inline-flex items-center gap-1 text-xs font-display font-bold text-cine-gold">
-                                    <StarIcon className="w-3 h-3" />
-                                    {movie.rating.toFixed(1)}
-                                  </span>
+                                  {movie.rating > 0 ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-display font-bold text-cine-gold">
+                                      <StarIcon className="w-3 h-3" />
+                                      {movie.rating.toFixed(1)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-display font-semibold text-cine-primary">
+                                      TBA
+                                    </span>
+                                  )}
                                   <span className="text-cine-muted text-xs">·</span>
                                   <span className="text-xs text-cine-muted truncate font-body">
                                     {movie.genres.join(', ')}
@@ -423,27 +444,24 @@ export default function HeroSection() {
               </form>
 
               {/* Quick Suggestions & Roulette */}
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-10">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-cine-muted font-body mr-1">Popular:</span>
-                  {SUGGESTIONS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => handleSelectSuggestion(s)}
-                      className="text-xs px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 hover:text-cine-primary hover:border-cine-primary/35 transition-colors font-body"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-
+              <div className="flex flex-wrap items-center gap-2 mb-10">
+                <span className="text-xs text-cine-muted font-body mr-0.5">Popular:</span>
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(s)}
+                    className="text-xs px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 hover:text-cine-primary hover:border-cine-primary/35 transition-colors font-body"
+                  >
+                    {s}
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={openRoulette}
-                  className="text-xs px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/12 hover:border-cine-primary/40 text-cine-foreground font-display font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="text-xs px-3.5 py-1 rounded-full bg-cine-primary/12 border border-cine-primary/30 hover:border-cine-primary text-cine-primary font-display font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap sm:ml-auto"
                 >
-                  <SparklesIcon className="w-3.5 h-3.5 text-cine-primary" />
+                  <SparklesIcon className="w-3.5 h-3.5" />
                   <span>Cinema Roulette</span>
                 </button>
               </div>
@@ -451,12 +469,12 @@ export default function HeroSection() {
               {/* Compact Editorial Metrics Bar */}
               <div className="pt-6 border-t border-white/[0.08] grid grid-cols-3 gap-4 sm:gap-8 max-w-lg">
                 {[
-                  { value: '10,000+', label: 'Catalog Titles' },
-                  { value: '50+', label: 'Genres & Eras' },
-                  { value: 'Live', label: 'TMDB & OMDb Sync' },
+                  { value: 'Live', label: 'Release Tracking' },
+                  { value: 'TMDB + OMDb', label: 'Dual Data Feeds' },
+                  { value: 'Regional', label: 'Calendar Filtering' },
                 ].map((stat) => (
                   <div key={stat.label}>
-                    <div className="font-display font-bold text-xl sm:text-2xl text-cine-foreground tracking-tight">
+                    <div className="font-display font-bold text-lg sm:text-xl text-cine-foreground tracking-tight">
                       {stat.value}
                     </div>
                     <div className="text-xs text-cine-muted font-body mt-0.5">{stat.label}</div>
@@ -476,9 +494,7 @@ export default function HeroSection() {
                     <button
                       type="button"
                       onClick={() =>
-                        setActiveSlide(
-                          (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length
-                        )
+                        setActiveSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
                       }
                       className="w-7 h-7 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center text-cine-foreground/70 hover:text-cine-foreground hover:border-white/25 transition-colors"
                       aria-label="Previous spotlight film"
@@ -486,11 +502,11 @@ export default function HeroSection() {
                       <ChevronLeftIcon className="w-3.5 h-3.5" />
                     </button>
                     <span className="text-[11px] font-mono text-cine-muted px-1.5 tabular-nums">
-                      0{activeSlide + 1} / 0{HERO_SLIDES.length}
+                      0{safeSlideIndex + 1} / 0{heroSlides.length}
                     </span>
                     <button
                       type="button"
-                      onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
+                      onClick={() => setActiveSlide((prev) => (prev + 1) % heroSlides.length)}
                       className="w-7 h-7 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center text-cine-foreground/70 hover:text-cine-foreground hover:border-white/25 transition-colors"
                       aria-label="Next spotlight film"
                     >
@@ -500,7 +516,6 @@ export default function HeroSection() {
                 </div>
 
                 <div className="flex gap-3.5 xl:gap-4 items-stretch">
-                  {/* Poster */}
                   <div
                     onClick={() => setSelectedMovie(slideMovie)}
                     className="relative w-28 xl:w-36 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0 cursor-pointer border border-white/10 group"
@@ -516,14 +531,19 @@ export default function HeroSection() {
                     />
                   </div>
 
-                  {/* Metadata */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                     <div>
                       <div className="flex items-center gap-2 mb-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cine-gold/15 border border-cine-gold/25 text-cine-gold text-xs font-display font-bold">
-                          <StarIcon className="w-3 h-3" />
-                          {slideMovie.rating.toFixed(1)}
-                        </span>
+                        {slideMovie.rating > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cine-gold/15 border border-cine-gold/25 text-cine-gold text-xs font-display font-bold">
+                            <StarIcon className="w-3 h-3" />
+                            {slideMovie.rating.toFixed(1)}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-md bg-cine-primary/15 border border-cine-primary/25 text-cine-primary text-[11px] font-display font-semibold">
+                            Preview
+                          </span>
+                        )}
                         <span className="text-xs text-cine-muted font-body">{slideMovie.year}</span>
                         <span className="text-xs text-cine-muted font-body hidden sm:inline">
                           · {slideMovie.runtime}
@@ -582,15 +602,14 @@ export default function HeroSection() {
                   </div>
                 </div>
 
-                {/* Slide Progress Dots */}
                 <div className="flex items-center gap-1.5 mt-4 pt-3 border-t border-white/[0.06]">
-                  {HERO_SLIDES.map((slide, idx) => (
+                  {heroSlides.map((slide, idx) => (
                     <button
                       key={slide.movie.id}
                       type="button"
                       onClick={() => setActiveSlide(idx)}
                       className={`h-1 rounded-full transition-all duration-300 ${
-                        activeSlide === idx
+                        safeSlideIndex === idx
                           ? 'flex-1 bg-cine-primary'
                           : 'w-6 bg-white/15 hover:bg-white/30'
                       }`}

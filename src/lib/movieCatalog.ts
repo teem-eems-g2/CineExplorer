@@ -340,10 +340,13 @@ export function classifyAndSortMovies(
 
   return [...unique]
     .sort((a, b) => {
-      const popDiff = (b.popularity ?? 0) - (a.popularity ?? 0);
-      if (popDiff !== 0) return popDiff;
       const isoA = resolveEffectiveReleaseIso(a, region) || '0000-00-00';
       const isoB = resolveEffectiveReleaseIso(b, region) || '0000-00-00';
+      const releasedA = isoA <= todayIso ? 1 : 0;
+      const releasedB = isoB <= todayIso ? 1 : 0;
+      if (releasedA !== releasedB) return releasedB - releasedA;
+      const popDiff = (b.popularity ?? 0) - (a.popularity ?? 0);
+      if (popDiff !== 0) return popDiff;
       if (isoA !== isoB) return isoB.localeCompare(isoA);
       return b.rating - a.rating;
     })

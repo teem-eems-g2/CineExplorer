@@ -206,44 +206,51 @@ export default function DoubleFeatureSection() {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
           {/* Header */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
-            <div>
-              <div className="flex items-center gap-2 mb-2.5">
-                <TicketIcon className="w-4 h-4 text-cine-primary" />
-                <p className="section-label">Curator&apos;s Marquee</p>
-              </div>
-              <h2
-                id="double-feature-heading"
-                className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight"
-              >
-                The Double Feature
-              </h2>
-              <p className="text-cine-muted font-body text-sm sm:text-base mt-2 max-w-xl">
-                Two complementary films paired in conversation for a cohesive evening screening.
-              </p>
+          <div className="mb-8">
+            <div className="flex items-center gap-2 mb-2.5">
+              <TicketIcon className="w-4 h-4 text-cine-primary" />
+              <p className="section-label">Curator&apos;s Marquee</p>
             </div>
+            <h2
+              id="double-feature-heading"
+              className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight"
+            >
+              The Double Feature
+            </h2>
+            <p className="text-cine-muted font-body text-sm sm:text-base mt-2 max-w-xl">
+              Two complementary films paired in conversation for a cohesive evening screening.
+            </p>
+          </div>
 
-            {/* Selector Tabs */}
-            <div className="flex flex-wrap gap-2">
-              {DOUBLE_FEATURES.map((pair) => {
-                const active = activePairId === pair.id;
-                return (
-                  <button
-                    key={pair.id}
-                    type="button"
-                    onClick={() => setActivePairId(pair.id)}
-                    aria-pressed={active}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-display font-semibold whitespace-nowrap transition-colors border ${
-                      active
-                        ? 'bg-cine-primary text-cine-bg border-cine-primary'
-                        : 'bg-cine-surface/70 border-white/10 text-cine-muted hover:text-cine-foreground hover:border-white/25'
+          {/* Balanced 4-column Program Selector */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-8">
+            {DOUBLE_FEATURES.map((pair, idx) => {
+              const active = activePairId === pair.id;
+              return (
+                <button
+                  key={pair.id}
+                  type="button"
+                  onClick={() => setActivePairId(pair.id)}
+                  aria-pressed={active}
+                  className={`px-4 py-3 rounded-xl text-left transition-colors border flex items-center justify-between gap-2 ${
+                    active
+                      ? 'bg-cine-primary text-cine-bg border-cine-primary'
+                      : 'bg-cine-surface/70 border-white/10 text-cine-foreground/75 hover:text-cine-foreground hover:border-white/25'
+                  }`}
+                >
+                  <span className="text-xs font-display font-bold truncate">
+                    {pair.marqueeTitle}
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono flex-shrink-0 ${
+                      active ? 'text-cine-bg/75' : 'text-cine-muted'
                     }`}
                   >
-                    {pair.marqueeTitle}
-                  </button>
-                );
-              })}
-            </div>
+                    0{idx + 1}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Double Bill Card */}

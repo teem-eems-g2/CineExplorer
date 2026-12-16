@@ -155,10 +155,16 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
 
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 mb-3">
-                        <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-cine-gold/15 border border-cine-gold/30 text-cine-gold font-display font-bold">
-                          <StarIcon className="w-3.5 h-3.5" />
-                          {movie.rating.toFixed(1)}
-                        </span>
+                        {movie.rating > 0 ? (
+                          <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-cine-gold/15 border border-cine-gold/30 text-cine-gold font-display font-bold">
+                            <StarIcon className="w-3.5 h-3.5" />
+                            {movie.rating.toFixed(1)}
+                          </span>
+                        ) : (
+                          <span className="text-xs px-2.5 py-1 rounded-lg bg-cine-primary/15 border border-cine-primary/30 text-cine-primary font-display font-semibold">
+                            Awaiting Release
+                          </span>
+                        )}
                         <span className="text-xs px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 font-body text-cine-foreground/85">
                           {movie.year}
                         </span>

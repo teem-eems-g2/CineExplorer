@@ -1,67 +1,146 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowPathIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExclamationTriangleIcon,
+  FilmIcon,
+  GlobeAltIcon,
+} from '@heroicons/react/24/outline';
 import MovieModal from './MovieModal';
 import MoviePosterCard from '@/components/MoviePosterCard';
-import { trendingMovies, type Movie } from '@/data/Movies';
+import { type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
+import {
+  type DiscoveryCategory,
+  formatIsoReleaseDate,
+  isMovieReleasingToday,
+  resolveEffectiveReleaseIso,
+} from '@/lib/movieCatalog';
 
-type TrendingTab = 'now_playing' | 'trending' | 'toprated' | 'upcoming';
-
-const TABS: { id: TrendingTab; label: string }[] = [
-  { id: 'now_playing', label: 'New Releases' },
-  { id: 'trending', label: 'Trending' },
-  { id: 'toprated', label: 'Top Rated' },
-  { id: 'upcoming', label: 'Upcoming 2026' },
+const TABS: { id: DiscoveryCategory; label: string; description: string }[] = [
+  { id: 'now_playing', label: 'New Releases', description: 'In theaters & recently premiered' },
+  { id: 'trending', label: 'Trending', description: 'Most discussed across cinema' },
+  { id: 'toprated', label: 'Top Rated', description: 'Vote-qualified acclaim' },
+  { id: 'upcoming', label: 'Coming Soon', description: 'Upcoming theatrical dates' },
 ];
 
-const HEADERS: Record<TrendingTab, { title: string; label: string }> = {
+const HEADERS: Record<DiscoveryCategory, { title: string; label: string }> = {
   now_playing: {
-    title: 'Now in Theaters',
-    label: 'Real-Time Cinema Feed',
+    title: 'New Releases',
+    label: 'Now Playing & Recent Premieres',
   },
   trending: {
-    title: 'Trending This Week',
-    label: 'Audience Pulse',
+    title: 'Trending Now',
+    label: 'Audience Momentum',
   },
   toprated: {
-    title: 'All-Time Masterpieces',
-    label: 'Cinema Hall of Fame',
+    title: 'Top Rated Cinema',
+    label: 'Highest Acclaim',
   },
   upcoming: {
-    title: 'Anticipated 2026 Releases',
-    label: 'On the Horizon',
+    title: 'Coming Soon',
+    label: 'Upcoming Release Calendar',
   },
 };
 
+const REGIONS = [
+  { code: 'US', label: 'United States' },
+  { code: 'GB', label: 'United Kingdom' },
+  { code: 'CA', label: 'Canada' },
+  { code: 'AU', label: 'Australia' },
+  { code: 'GLOBAL', label: 'Global' },
+];
+
+function formatRelativeSync(fetchedAt: number | null, source: string): string {
+  if (!fetchedAt) return 'Catalog Active';
+  const diffSec = Math.max(0, Math.round((Date.now() - fetchedAt) / 1000));
+  const prefix =
+    source === 'tmdb_live' ? 'TMDB Live' : source === 'omdb_synced' ? 'Live Synced' : 'Date-Sorted';
+  if (diffSec < 60) return `${prefix} · Just now`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${prefix} · ${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${prefix} · ${hrs}h ago`;
+}
+
+function getCardMetaBadge(
+  movie: Movie,
+  category: DiscoveryCategory,
+  region: string
+): string | undefined {
+  if (category === 'now_playing') {
+    if (isMovieReleasingToday(movie, new Date(), 'UTC', region)) {
+      return 'Opens Today';
+    }
+    const iso = resolveEffectiveReleaseIso(movie, region);
+    return iso ? formatIsoReleaseDate(iso, 'short') : undefined;
+  }
+
+  if (category === 'upcoming') {
+    const iso = resolveEffectiveReleaseIso(movie, region);
+    return iso ? `Opens ${formatIsoReleaseDate(iso, 'short')}` : 'TBA';
+  }
+
+  if (category === 'toprated' && movie.voteCount && movie.voteCount >= 1000) {
+    const k = Math.round(movie.voteCount / 1000);
+    return `${k}K votes`;
+  }
+
+  return undefined;
+}
+
 export default function TrendingSection() {
-  const [activeTab, setActiveTab] = useState<TrendingTab>('now_playing');
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
   const {
     isInWatchlist,
     toggleWatchlist,
     openTrailer,
-    liveNowPlaying,
-    isLiveLoading,
-    refreshLiveMovies,
+    activeCategory,
+    setActiveCategory,
+    categoryFeeds,
+    loadCategoryFeed,
+    region,
+    setRegion,
     openTmdbModal,
     tmdbKey,
   } = useWatchlist();
 
+  const currentFeed = categoryFeeds[activeCategory];
+  const movies = currentFeed.movies;
+
   const scroll = (dir: 'left' | 'right') => {
     if (!trackRef.current) return;
-    const amount = 460;
+    const amount = Math.min(480, trackRef.current.clientWidth * 0.75);
     trackRef.current.scrollBy({ left: dir === 'right' ? amount : -amount, behavior: 'smooth' });
   };
 
-  const movies: Movie[] =
-    activeTab === 'now_playing'
-      ? liveNowPlaying.length > 0
-        ? liveNowPlaying
-        : trendingMovies.now_playing
-      : trendingMovies[activeTab] || trendingMovies.trending;
+  const handleTabSelect = (cat: DiscoveryCategory) => {
+    setActiveCategory(cat);
+    if (trackRef.current) {
+      trackRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (index + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = TABS.length - 1;
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const targetTab = TABS[nextIdx];
+      handleTabSelect(targetTab.id);
+      tabRefs.current[nextIdx]?.focus();
+    }
+  };
 
   return (
     <>
@@ -71,117 +150,229 @@ export default function TrendingSection() {
         aria-labelledby="trending-heading"
       >
         <div className="max-w-7xl mx-auto">
-          {/* Header */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+          {/* Editorial Section Header */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-7">
             <div>
-              <div className="flex flex-wrap items-center gap-3 mb-2.5">
-                <p className="section-label">{HEADERS[activeTab].label}</p>
-                {activeTab === 'now_playing' && (
-                  <button
-                    type="button"
-                    onClick={openTmdbModal}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-display font-semibold text-cine-foreground/80 hover:border-cine-primary/40 transition-colors"
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        tmdbKey ? 'bg-emerald-400' : 'bg-amber-400'
-                      }`}
-                    />
-                    <span>{tmdbKey ? 'TMDB Live' : 'Curated Feed'}</span>
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
+                <p className="section-label">{HEADERS[activeCategory].label}</p>
+                <span className="text-white/20">·</span>
+                <button
+                  type="button"
+                  onClick={openTmdbModal}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-body font-medium text-cine-foreground/80 hover:border-cine-primary/40 transition-colors"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      currentFeed.degraded
+                        ? 'bg-amber-400'
+                        : tmdbKey || currentFeed.source === 'tmdb_live'
+                          ? 'bg-emerald-400'
+                          : 'bg-cine-primary'
+                    }`}
+                  />
+                  <span>{formatRelativeSync(currentFeed.fetchedAt, currentFeed.source)}</span>
+                </button>
               </div>
 
               <h2
                 id="trending-heading"
                 className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight"
               >
-                {HEADERS[activeTab].title}
+                {HEADERS[activeCategory].title}
               </h2>
             </div>
 
-            {/* Single-line Tab Switcher + Refresh */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-              <div
-                className="inline-flex items-center gap-1 bg-cine-surface/90 border border-white/10 rounded-xl p-1 flex-nowrap"
-                role="tablist"
-                aria-label="Trending movie categories"
-              >
-                {TABS.map((tab) => {
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-body font-semibold whitespace-nowrap transition-colors duration-200 ${
-                        active
-                          ? 'bg-cine-primary text-cine-bg shadow-sm'
-                          : 'text-cine-muted hover:text-cine-foreground'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
+            {/* Region & Refresh Controls */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-cine-surface border border-white/10 text-xs text-cine-muted">
+                <GlobeAltIcon className="w-3.5 h-3.5 text-cine-primary flex-shrink-0" />
+                <label htmlFor="discovery-region" className="sr-only">
+                  Release Region
+                </label>
+                <select
+                  id="discovery-region"
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  className="bg-transparent text-xs font-display font-semibold text-cine-foreground focus:outline-none cursor-pointer pr-1"
+                  aria-label="Filter release dates by region"
+                >
+                  {REGIONS.map((r) => (
+                    <option key={r.code} value={r.code} className="bg-cine-bg text-cine-foreground">
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {activeTab === 'now_playing' && (
-                <button
-                  type="button"
-                  onClick={refreshLiveMovies}
-                  disabled={isLiveLoading}
-                  className="w-10 h-10 rounded-xl bg-cine-surface border border-white/10 hover:border-cine-primary/40 text-cine-muted hover:text-cine-foreground transition-colors flex items-center justify-center flex-shrink-0 disabled:opacity-50"
-                  title="Refresh live releases"
-                  aria-label="Refresh live releases"
-                >
-                  <ArrowPathIcon className={`w-4 h-4 ${isLiveLoading ? 'animate-spin' : ''}`} />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => loadCategoryFeed(activeCategory, { force: true })}
+                disabled={currentFeed.isLoading || currentFeed.isRefreshing}
+                className="h-9 px-3 rounded-lg bg-cine-surface border border-white/10 hover:border-cine-primary/40 text-xs font-display font-semibold text-cine-foreground/80 hover:text-cine-foreground transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                title="Refresh this movie shelf"
+                aria-label="Refresh active category"
+              >
+                <ArrowPathIcon
+                  className={`w-3.5 h-3.5 ${
+                    currentFeed.isLoading || currentFeed.isRefreshing ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>Refresh</span>
+              </button>
             </div>
           </div>
 
-          {/* Carousel */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => scroll('left')}
-              className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 -translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
-              aria-label="Scroll left"
+          {/* Architectural Category Navigation Bar */}
+          <div className="border-b border-white/[0.08] mb-8">
+            <div
+              className="flex items-center gap-2 sm:gap-6 overflow-x-auto no-scrollbar -mb-px"
+              role="tablist"
+              aria-label="Movie discovery categories"
             >
-              <ChevronLeftIcon className="w-4 h-4" />
-            </button>
-
-            <div ref={trackRef} className="carousel-track">
-              {movies.map((movie, i) => (
-                <div
-                  key={`${movie.id}-${i}`}
-                  className="carousel-item w-[184px] sm:w-[214px]"
-                  data-stagger
-                >
-                  <MoviePosterCard
-                    movie={movie}
-                    rank={i < 3 ? i + 1 : undefined}
-                    onClick={() => setSelectedMovie(movie)}
-                    onPlayTrailer={() => openTrailer(movie)}
-                    isInWatchlist={isInWatchlist(movie.id)}
-                    onToggleWatchlist={() => toggleWatchlist(movie)}
-                    sizes="214px"
-                  />
-                </div>
-              ))}
+              {TABS.map((tab, idx) => {
+                const active = activeCategory === tab.id;
+                const count = categoryFeeds[tab.id].movies.length;
+                return (
+                  <button
+                    key={tab.id}
+                    ref={(el) => {
+                      tabRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${tab.id}`}
+                    aria-selected={active}
+                    aria-controls={`panel-${tab.id}`}
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => handleTabSelect(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                    className={`relative pb-3.5 pt-2 px-1 text-sm font-display font-semibold whitespace-nowrap transition-colors duration-200 flex items-center gap-2 ${
+                      active
+                        ? 'text-cine-foreground'
+                        : 'text-cine-muted hover:text-cine-foreground/85'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {count > 0 && (
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md tabular-nums ${
+                          active
+                            ? 'bg-cine-primary/20 text-cine-primary'
+                            : 'bg-white/[0.05] text-cine-muted'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                    {active && (
+                      <span
+                        className="absolute left-0 right-0 bottom-0 h-[2px] bg-cine-primary rounded-full"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => scroll('right')}
-              className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
-              aria-label="Scroll right"
+          {/* Non-blocking Degraded / Stale Fallback Banner */}
+          {currentFeed.degraded && currentFeed.error && (
+            <div
+              role="status"
+              className="mb-6 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200/90 flex flex-wrap items-center justify-between gap-2"
             >
-              <ChevronRightIcon className="w-4 h-4" />
-            </button>
+              <div className="flex items-center gap-2">
+                <ExclamationTriangleIcon className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <span>{currentFeed.error}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => loadCategoryFeed(activeCategory, { force: true })}
+                className="font-display font-semibold text-amber-300 hover:underline"
+              >
+                Retry Sync
+              </button>
+            </div>
+          )}
+
+          {/* Tab Panel Content */}
+          <div
+            role="tabpanel"
+            id={`panel-${activeCategory}`}
+            aria-labelledby={`tab-${activeCategory}`}
+          >
+            {currentFeed.isLoading && movies.length === 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="poster-ratio rounded-xl bg-cine-surface border border-white/[0.06] shimmer"
+                  />
+                ))}
+              </div>
+            ) : movies.length === 0 ? (
+              <div className="glass-card rounded-2xl p-10 text-center max-w-md mx-auto">
+                <div className="w-11 h-11 rounded-xl bg-cine-primary/10 border border-cine-primary/25 text-cine-primary flex items-center justify-center mx-auto mb-3">
+                  <FilmIcon className="w-5 h-5" />
+                </div>
+                <h3 className="font-display font-bold text-base text-cine-foreground mb-1">
+                  No titles currently scheduled
+                </h3>
+                <p className="text-xs text-cine-muted font-body mb-4">
+                  Try switching release region or refreshing the live movie feed.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => loadCategoryFeed(activeCategory, { force: true })}
+                  className="btn-primary px-5 py-2 rounded-xl text-xs"
+                >
+                  Retry Feed
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => scroll('left')}
+                  className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 -translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
+                  aria-label="Scroll carousel left"
+                >
+                  <ChevronLeftIcon className="w-4 h-4" />
+                </button>
+
+                <div ref={trackRef} className="carousel-track">
+                  {movies.map((movie, i) => (
+                    <div
+                      key={`${activeCategory}-${movie.id}-${i}`}
+                      className="carousel-item w-[178px] sm:w-[212px]"
+                      data-stagger
+                    >
+                      <MoviePosterCard
+                        movie={movie}
+                        rank={activeCategory === 'trending' && i < 3 ? i + 1 : undefined}
+                        metaBadge={getCardMetaBadge(movie, activeCategory, region)}
+                        region={region}
+                        onClick={() => setSelectedMovie(movie)}
+                        onPlayTrailer={() => openTrailer(movie)}
+                        isInWatchlist={isInWatchlist(movie.id)}
+                        onToggleWatchlist={() => toggleWatchlist(movie)}
+                        sizes="212px"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => scroll('right')}
+                  className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
+                  aria-label="Scroll carousel right"
+                >
+                  <ChevronRightIcon className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>

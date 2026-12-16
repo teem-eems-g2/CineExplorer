@@ -6,11 +6,13 @@ import { BookmarkIcon, PlayIcon } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
 import { type Movie } from '@/data/Movies';
+import { isMovieUpcoming } from '@/lib/movieCatalog';
 
 interface MoviePosterCardProps {
   movie: Movie;
   rank?: number;
   eyebrow?: string;
+  metaBadge?: string;
   href?: string;
   onClick?: () => void;
   onPlayTrailer?: () => void;
@@ -18,12 +20,14 @@ interface MoviePosterCardProps {
   onToggleWatchlist?: () => void;
   sizes?: string;
   loading?: 'lazy' | 'eager';
+  region?: string;
 }
 
 export default function MoviePosterCard({
   movie,
   rank,
   eyebrow,
+  metaBadge,
   href,
   onClick,
   onPlayTrailer,
@@ -31,8 +35,10 @@ export default function MoviePosterCard({
   onToggleWatchlist,
   sizes = '(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 220px',
   loading = 'lazy',
+  region,
 }: MoviePosterCardProps) {
-  const isUpcoming = Number.parseInt(movie.year, 10) >= 2026;
+  const upcoming = isMovieUpcoming(movie, new Date(), 'UTC', region);
+  const hasRating = movie.rating > 0;
 
   const cardInner = (
     <>
@@ -63,7 +69,7 @@ export default function MoviePosterCard({
         </div>
       )}
 
-      {/* Top Right Rating & Watchlist */}
+      {/* Top Right Rating / Status & Watchlist */}
       <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
         {onToggleWatchlist && (
           <button
@@ -92,10 +98,16 @@ export default function MoviePosterCard({
           </button>
         )}
 
-        <div className="rating-badge rounded-md px-1.5 py-0.5 inline-flex items-center gap-1 text-[11px] tabular-nums">
-          <StarIcon className="w-3 h-3 text-cine-gold" />
-          <span>{movie.rating.toFixed(1)}</span>
-        </div>
+        {hasRating ? (
+          <div className="rating-badge rounded-md px-1.5 py-0.5 inline-flex items-center gap-1 text-[11px] tabular-nums">
+            <StarIcon className="w-3 h-3 text-cine-gold" />
+            <span>{movie.rating.toFixed(1)}</span>
+          </div>
+        ) : (
+          <div className="rounded-md px-2 py-0.5 bg-cine-bg/85 backdrop-blur-md border border-cine-primary/30 text-cine-primary font-display font-semibold text-[10px] uppercase tracking-wider">
+            Preview
+          </div>
+        )}
       </div>
 
       {/* Hover Trailer Button */}
@@ -116,18 +128,23 @@ export default function MoviePosterCard({
         </div>
       )}
 
-      {/* Bottom Title & Year */}
+      {/* Bottom Title, Year & Contextual Date/Vote Metadata */}
       <div className="absolute bottom-0 left-0 right-0 z-10 p-3">
         <p className="font-display font-bold text-sm text-cine-foreground line-clamp-2 leading-snug mb-1">
           {movie.title}
         </p>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-cine-foreground/60 font-body tabular-nums">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-cine-foreground/65 font-body tabular-nums">
             {movie.year}
           </span>
-          {isUpcoming && (
+          {metaBadge && (
+            <span className="text-[10px] font-body font-medium px-1.5 py-0.5 rounded bg-white/[0.08] text-cine-foreground/85 border border-white/10">
+              {metaBadge}
+            </span>
+          )}
+          {!metaBadge && upcoming && (
             <span className="text-[9px] font-display font-bold uppercase px-1.5 py-0.5 rounded bg-cine-primary/15 text-cine-primary border border-cine-primary/30 tracking-wider">
-              Upcoming
+              Coming Soon
             </span>
           )}
         </div>
