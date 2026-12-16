@@ -2,7 +2,12 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { type Movie, allMovies, featuredMovie, getCuratedCategoryMovies } from '@/data/Movies';
-import { type DiscoveryCategory } from '@/lib/movieCatalog';
+import {
+  getBrowserTimeZone,
+  reconcileReleaseTransitions,
+  shouldAutoRevalidateFeed,
+  type DiscoveryCategory,
+} from '@/lib/movieCatalog';
 
 interface ToastData {
   id: number;
@@ -13,7 +18,9 @@ interface ToastData {
 export interface CategoryFeedState {
   movies: Movie[];
   source: string;
+  tmdbConfigured?: boolean;
   fetchedAt: number | null;
+  expiresAt: number | null;
   isLoading: boolean;
   isRefreshing: boolean;
   stale: boolean;
@@ -28,6 +35,8 @@ const CLIENT_STALE_MS: Record<DiscoveryCategory, number> = {
   toprated: 60 * 60 * 1000, // 60 min
 };
 
+const OPEN_TAB_CHECK_INTERVAL_MS = 60 * 1000; // 1 min active-tab freshness & midnight check
+
 const STORAGE_KEY = 'cineexplorer_watchlist_v1';
 const RATINGS_KEY = 'cineexplorer_ratings_v1';
 const TMDB_KEY_STORAGE = 'cineexplorer_tmdb_key_v1';
@@ -39,6 +48,7 @@ function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
       movies: getCuratedCategoryMovies('now_playing'),
       source: 'curated_offline',
       fetchedAt: null,
+      expiresAt: null,
       isLoading: false,
       isRefreshing: false,
       stale: true,
@@ -49,6 +59,7 @@ function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
       movies: getCuratedCategoryMovies('trending'),
       source: 'curated_offline',
       fetchedAt: null,
+      expiresAt: null,
       isLoading: false,
       isRefreshing: false,
       stale: true,
@@ -59,6 +70,7 @@ function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
       movies: getCuratedCategoryMovies('toprated'),
       source: 'curated_offline',
       fetchedAt: null,
+      expiresAt: null,
       isLoading: false,
       isRefreshing: false,
       stale: true,
@@ -69,6 +81,7 @@ function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
       movies: getCuratedCategoryMovies('upcoming'),
       source: 'curated_offline',
       fetchedAt: null,
+      expiresAt: null,
       isLoading: false,
       isRefreshing: false,
       stale: true,
@@ -158,14 +171,20 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       const { force = false, silent = false, overrideRegion } = options;
       const targetRegion = overrideRegion || region;
       const current = feedsRef.current[category];
-      const age = current.fetchedAt ? Date.now() - current.fetchedAt : Infinity;
+      const nowMs = Date.now();
+      const tz = getBrowserTimeZone();
+      const decision = shouldAutoRevalidateFeed({
+        fetchedAt: current.fetchedAt,
+        expiresAt: current.expiresAt,
+        nowMs,
+        staleMs: CLIENT_STALE_MS[category],
+        timeZone: tz,
+        region: targetRegion,
+        category,
+        upcomingMovies: category === 'upcoming' ? current.movies : [],
+      });
 
-      if (
-        !force &&
-        !overrideRegion &&
-        current.fetchedAt !== null &&
-        age < CLIENT_STALE_MS[category]
-      ) {
+      if (!force && !overrideRegion && !decision.due) {
         return;
       }
 
@@ -190,11 +209,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
           const headers: Record<string, string> = {};
           if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
 
-          const tz =
-            typeof Intl !== 'undefined'
-              ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-              : 'UTC';
-
           const params = new URLSearchParams({
             category,
             region: targetRegion,
@@ -212,13 +226,20 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
           }
 
           const data = await res.json();
+          const parsedExpiresAt =
+            typeof data.expiresAt === 'string' && !Number.isNaN(Date.parse(data.expiresAt))
+              ? Date.parse(data.expiresAt)
+              : Date.now() + CLIENT_STALE_MS[category];
+
           if (Array.isArray(data.movies) && data.movies.length > 0) {
             setCategoryFeeds((prev) => ({
               ...prev,
               [category]: {
                 movies: data.movies,
                 source: data.source || 'curated_offline',
+                tmdbConfigured: Boolean(data.tmdbConfigured),
                 fetchedAt: Date.now(),
+                expiresAt: parsedExpiresAt,
                 isLoading: false,
                 isRefreshing: false,
                 stale: Boolean(data.stale),
@@ -238,7 +259,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
               ...prev,
               [category]: {
                 ...prev[category],
+                tmdbConfigured: Boolean(data.tmdbConfigured),
                 fetchedAt: prev[category].fetchedAt ?? Date.now(),
+                expiresAt: parsedExpiresAt,
                 isLoading: false,
                 isRefreshing: false,
                 degraded: true,
@@ -300,33 +323,83 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load active category whenever category, region, or TMDB key changes
+  // Load active category immediately & quietly hydrate hero/spotlight feeds on mount or region/key change
   useEffect(() => {
     loadCategoryFeed(activeCategory);
+    const backgroundCats: DiscoveryCategory[] = (
+      ['now_playing', 'trending', 'upcoming'] as DiscoveryCategory[]
+    ).filter((cat) => cat !== activeCategory);
+    for (const cat of backgroundCats) {
+      loadCategoryFeed(cat, { silent: true });
+    }
   }, [activeCategory, region, tmdbKey, loadCategoryFeed]);
 
-  // Auto-revalidate stale data when user returns to tab/window
+  // Continuous background revalidation & release-date transition ticker while app stays open,
+  // complemented by visibilitychange/focus handlers when returning to the tab.
   useEffect(() => {
-    const handleRevisit = () => {
+    const checkAndRevalidateFeeds = (bypassDebounce = false) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const now = Date.now();
-      if (now - lastFocusCheckRef.current < 10_000) return;
-      lastFocusCheckRef.current = now;
+      const nowMs = Date.now();
+      if (!bypassDebounce && nowMs - lastFocusCheckRef.current < 10_000) return;
+      lastFocusCheckRef.current = nowMs;
 
-      const activeFeed = feedsRef.current[activeCategory];
-      const age = activeFeed.fetchedAt ? now - activeFeed.fetchedAt : Infinity;
-      if (age >= CLIENT_STALE_MS[activeCategory]) {
-        loadCategoryFeed(activeCategory, { silent: true });
+      const tz = getBrowserTimeZone();
+      const snapshot = feedsRef.current;
+
+      // Immediately reconcile local release-date rollovers while network refresh runs
+      const transition = reconcileReleaseTransitions({
+        nowPlaying: snapshot.now_playing.movies,
+        upcoming: snapshot.upcoming.movies,
+        now: new Date(nowMs),
+        timeZone: tz,
+        region,
+      });
+
+      if (transition.transitionedIds.length > 0) {
+        setCategoryFeeds((prev) => ({
+          ...prev,
+          now_playing: { ...prev.now_playing, movies: transition.nowPlaying },
+          upcoming: { ...prev.upcoming, movies: transition.upcoming },
+        }));
+      }
+
+      const tracked: DiscoveryCategory[] = Array.from(
+        new Set<DiscoveryCategory>([activeCategory, 'now_playing', 'upcoming', 'trending'])
+      );
+
+      for (const cat of tracked) {
+        const feed = snapshot[cat];
+        const decision = shouldAutoRevalidateFeed({
+          fetchedAt: feed.fetchedAt,
+          expiresAt: feed.expiresAt,
+          nowMs,
+          staleMs: CLIENT_STALE_MS[cat],
+          timeZone: tz,
+          region,
+          category: cat,
+          upcomingMovies: cat === 'upcoming' ? feed.movies : [],
+        });
+
+        if (decision.due && decision.reason !== 'initial') {
+          loadCategoryFeed(cat, {
+            silent: true,
+            force: decision.reason === 'date_rollover',
+          });
+        }
       }
     };
+
+    const handleRevisit = () => checkAndRevalidateFeeds(false);
+    const interval = setInterval(() => checkAndRevalidateFeeds(true), OPEN_TAB_CHECK_INTERVAL_MS);
 
     document.addEventListener('visibilitychange', handleRevisit);
     window.addEventListener('focus', handleRevisit);
     return () => {
+      clearInterval(interval);
       document.removeEventListener('visibilitychange', handleRevisit);
       window.removeEventListener('focus', handleRevisit);
     };
-  }, [activeCategory, loadCategoryFeed]);
+  }, [activeCategory, region, loadCategoryFeed]);
 
   const setRegion = useCallback(
     (nextRegion: string) => {
@@ -338,10 +411,10 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         // Ignore storage errors
       }
       setCategoryFeeds((prev) => ({
-        now_playing: { ...prev.now_playing, fetchedAt: null, stale: true },
-        trending: { ...prev.trending, fetchedAt: null, stale: true },
-        toprated: { ...prev.toprated, fetchedAt: null, stale: true },
-        upcoming: { ...prev.upcoming, fetchedAt: null, stale: true },
+        now_playing: { ...prev.now_playing, fetchedAt: null, expiresAt: null, stale: true },
+        trending: { ...prev.trending, fetchedAt: null, expiresAt: null, stale: true },
+        toprated: { ...prev.toprated, fetchedAt: null, expiresAt: null, stale: true },
+        upcoming: { ...prev.upcoming, fetchedAt: null, expiresAt: null, stale: true },
       }));
       loadCategoryFeed(activeCategory, { force: true, overrideRegion: normalized });
     },
@@ -362,10 +435,10 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         // Ignore storage access errors
       }
       setCategoryFeeds((prev) => ({
-        now_playing: { ...prev.now_playing, fetchedAt: null, stale: true },
-        trending: { ...prev.trending, fetchedAt: null, stale: true },
-        toprated: { ...prev.toprated, fetchedAt: null, stale: true },
-        upcoming: { ...prev.upcoming, fetchedAt: null, stale: true },
+        now_playing: { ...prev.now_playing, fetchedAt: null, expiresAt: null, stale: true },
+        trending: { ...prev.trending, fetchedAt: null, expiresAt: null, stale: true },
+        toprated: { ...prev.toprated, fetchedAt: null, expiresAt: null, stale: true },
+        upcoming: { ...prev.upcoming, fetchedAt: null, expiresAt: null, stale: true },
       }));
       showToast(
         trimmed ? 'TMDB API Key connected! Syncing live movies...' : 'TMDB Key removed',

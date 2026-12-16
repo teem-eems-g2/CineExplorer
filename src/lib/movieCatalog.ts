@@ -383,3 +383,128 @@ export function getBrowserTimeZone(): string {
   }
   return 'UTC';
 }
+
+export type RevalidationReason = 'initial' | 'expired' | 'date_rollover' | null;
+
+export interface AutoRevalidateCheckInput {
+  fetchedAt: number | null;
+  expiresAt?: number | null;
+  nowMs: number;
+  staleMs: number;
+  timeZone?: string;
+  region?: string;
+  category: DiscoveryCategory;
+  upcomingMovies?: Movie[];
+}
+
+export interface AutoRevalidateDecision {
+  due: boolean;
+  reason: RevalidationReason;
+}
+
+/**
+ * Determine whether an open tab should automatically revalidate a movie feed
+ * because of initial load, TTL/server expiration, or calendar/release-date rollover.
+ */
+export function shouldAutoRevalidateFeed(input: AutoRevalidateCheckInput): AutoRevalidateDecision {
+  const {
+    fetchedAt,
+    expiresAt = null,
+    nowMs,
+    staleMs,
+    timeZone = 'UTC',
+    region = 'US',
+    category,
+    upcomingMovies = [],
+  } = input;
+
+  if (fetchedAt === null) {
+    return { due: true, reason: 'initial' };
+  }
+
+  const fetchedDay = getTodayIsoInTimeZone(new Date(fetchedAt), timeZone);
+  const currentDay = getTodayIsoInTimeZone(new Date(nowMs), timeZone);
+
+  if (fetchedDay !== currentDay) {
+    return { due: true, reason: 'date_rollover' };
+  }
+
+  if (
+    category === 'upcoming' &&
+    upcomingMovies.some((movie) => !isMovieUpcoming(movie, new Date(nowMs), timeZone, region))
+  ) {
+    return { due: true, reason: 'date_rollover' };
+  }
+
+  if (expiresAt !== null && nowMs >= expiresAt) {
+    return { due: true, reason: 'expired' };
+  }
+
+  if (nowMs - fetchedAt >= staleMs) {
+    return { due: true, reason: 'expired' };
+  }
+
+  return { due: false, reason: null };
+}
+
+export interface ReleaseTransitionInput {
+  nowPlaying: Movie[];
+  upcoming: Movie[];
+  now?: Date;
+  timeZone?: string;
+  region?: string;
+}
+
+export interface ReleaseTransitionResult {
+  nowPlaying: Movie[];
+  upcoming: Movie[];
+  transitionedIds: number[];
+}
+
+/**
+ * Automatically promote movies from `upcoming` to `now_playing` as soon as their
+ * effective regional release date reaches today in the active timezone.
+ */
+export function reconcileReleaseTransitions(
+  input: ReleaseTransitionInput
+): ReleaseTransitionResult {
+  const { nowPlaying, upcoming, now = new Date(), timeZone = 'UTC', region = 'US' } = input;
+
+  const promoted: Movie[] = [];
+  const stillUpcoming: Movie[] = [];
+
+  for (const movie of upcoming) {
+    if (isMovieUpcoming(movie, now, timeZone, region)) {
+      stillUpcoming.push(movie);
+    } else {
+      promoted.push(movie);
+    }
+  }
+
+  if (promoted.length === 0) {
+    return {
+      nowPlaying,
+      upcoming,
+      transitionedIds: [],
+    };
+  }
+
+  const updatedNowPlaying = classifyAndSortMovies([...promoted, ...nowPlaying], 'now_playing', {
+    now,
+    timeZone,
+    region,
+    newReleaseWindowDays: 270,
+  });
+
+  const updatedUpcoming = classifyAndSortMovies(stillUpcoming, 'upcoming', {
+    now,
+    timeZone,
+    region,
+  });
+
+  return {
+    nowPlaying: updatedNowPlaying,
+    upcoming: updatedUpcoming,
+    transitionedIds: promoted.map((m) => m.id),
+  };
+}
