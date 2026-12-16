@@ -11,6 +11,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
+import CastAvatar from '@/components/CastAvatar';
 import { type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
 import { useTrailer } from '@/hooks/useTrailer';
@@ -22,6 +23,7 @@ interface MovieModalProps {
 
 export default function MovieModal({ movie: initialMovie, onClose }: MovieModalProps) {
   const [movie, setMovie] = useState<Movie>(initialMovie);
+  const [isHydratingDetails, setIsHydratingDetails] = useState(false);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const { isInWatchlist, toggleWatchlist, ratings, rateMovie, showToast, region, tmdbKey } =
@@ -35,12 +37,15 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
   useEffect(() => {
     setMovie(initialMovie);
     const needsEnrichment =
-      initialMovie.director === 'Feature Film' ||
-      !initialMovie.cast ||
-      initialMovie.cast.length <= 1;
-    if (!needsEnrichment) return;
+      !initialMovie.detailsHydrated &&
+      (!initialMovie.director || !initialMovie.runtime || initialMovie.cast.length === 0);
+    if (!needsEnrichment) {
+      setIsHydratingDetails(false);
+      return;
+    }
 
     let cancelled = false;
+    setIsHydratingDetails(true);
     const headers: Record<string, string> = {};
     if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
     fetch(
@@ -59,6 +64,9 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
       })
       .catch(() => {
         // Keep base movie data if detail hydration fails
+      })
+      .finally(() => {
+        if (!cancelled) setIsHydratingDetails(false);
       });
 
     return () => {
@@ -173,9 +181,11 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
                     <span className="text-xs px-2.5 py-0.5 rounded-md bg-black/50 border border-white/10 text-cine-foreground/85 font-body">
                       {movie.year}
                     </span>
-                    <span className="text-xs px-2.5 py-0.5 rounded-md bg-black/50 border border-white/10 text-cine-foreground/85 font-body">
-                      {movie.runtime}
-                    </span>
+                    {movie.runtime && (
+                      <span className="text-xs px-2.5 py-0.5 rounded-md bg-black/50 border border-white/10 text-cine-foreground/85 font-body">
+                        {movie.runtime}
+                      </span>
+                    )}
                     <span className="text-xs px-2.5 py-0.5 rounded-md bg-cine-primary/15 border border-cine-primary/30 text-cine-primary font-semibold font-body">
                       {movie.genres.join(' · ')}
                     </span>
@@ -353,58 +363,75 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
           <div>
             <h3 className="section-label mb-2">Storyline</h3>
             <p className="text-cine-foreground/85 font-body text-sm sm:text-base leading-relaxed">
-              {movie.synopsis}
+              {movie.synopsis || 'No synopsis is currently available for this title.'}
             </p>
           </div>
 
           {/* Cast */}
           <div>
             <h3 className="section-label mb-3">Featured Cast</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {movie.cast.map((actor) => (
-                <div
-                  key={actor.name}
-                  className="flex items-center gap-3 rounded-xl bg-cine-surface/75 px-3 py-2.5 border border-white/[0.08]"
-                >
-                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0 bg-cine-bg border border-white/10">
-                    <AppImage
-                      src={actor.photo}
-                      alt={`${actor.name} headshot`}
-                      width={40}
-                      height={40}
-                      loading="eager"
-                      className="object-cover w-full h-full"
+            {isHydratingDetails && movie.cast.length === 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-14 rounded-xl bg-cine-surface/60 border border-white/[0.06] shimmer"
+                  />
+                ))}
+              </div>
+            ) : movie.cast.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {movie.cast.slice(0, 9).map((actor) => (
+                  <div
+                    key={actor.name}
+                    className="flex items-center gap-3 rounded-xl bg-cine-surface/75 px-3 py-2.5 border border-white/[0.08]"
+                  >
+                    <CastAvatar
+                      name={actor.name}
+                      photo={actor.photo}
+                      size={40}
+                      className="w-10 h-10"
                     />
+                    <div className="min-w-0">
+                      <p className="text-xs font-display font-semibold text-cine-foreground truncate">
+                        {actor.name}
+                      </p>
+                      {actor.role && (
+                        <p className="text-[11px] text-cine-muted font-body truncate">
+                          {actor.role}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-display font-semibold text-cine-foreground truncate">
-                      {actor.name}
-                    </p>
-                    <p className="text-[11px] text-cine-muted font-body truncate">{actor.role}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-cine-muted font-body">
+                Cast credits are not yet published for this release.
+              </p>
+            )}
           </div>
 
           {/* Production Info */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className={`grid grid-cols-1 ${movie.director ? 'sm:grid-cols-2' : ''} gap-4`}>
             <div className="rounded-xl bg-cine-surface/75 p-3.5 border border-white/[0.08]">
               <p className="text-[10px] font-body font-bold uppercase tracking-[0.15em] text-cine-muted mb-1">
                 Release Date
               </p>
               <p className="text-sm font-display font-semibold text-cine-foreground">
-                {movie.releaseDate}
+                {movie.releaseDate || 'TBA'}
               </p>
             </div>
-            <div className="rounded-xl bg-cine-surface/75 p-3.5 border border-white/[0.08]">
-              <p className="text-[10px] font-body font-bold uppercase tracking-[0.15em] text-cine-muted mb-1">
-                Director
-              </p>
-              <p className="text-sm font-display font-semibold text-cine-foreground">
-                {movie.director}
-              </p>
-            </div>
+            {movie.director && (
+              <div className="rounded-xl bg-cine-surface/75 p-3.5 border border-white/[0.08]">
+                <p className="text-[10px] font-body font-bold uppercase tracking-[0.15em] text-cine-muted mb-1">
+                  Director
+                </p>
+                <p className="text-sm font-display font-semibold text-cine-foreground">
+                  {movie.director}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Footer CTAs */}

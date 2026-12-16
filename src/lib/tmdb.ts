@@ -74,11 +74,9 @@ export function transformTmdbMovie(raw: any, region?: string): Movie {
       ? raw.genre_ids.map((id: number) => TMDB_GENRES[id] || 'Cinema')
       : ['Cinema'];
 
-  const poster = raw.poster_path
-    ? `${TMDB_IMAGE_BASE}${raw.poster_path}`
-    : 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80';
+  const poster = raw.poster_path ? `${TMDB_IMAGE_BASE}${raw.poster_path}` : '';
 
-  const backdrop = raw.backdrop_path ? `${TMDB_BACKDROP_BASE}${raw.backdrop_path}` : poster;
+  const backdrop = raw.backdrop_path ? `${TMDB_BACKDROP_BASE}${raw.backdrop_path}` : undefined;
 
   const regionalReleases = extractRegionalReleases(raw);
   const regionalIso =
@@ -90,17 +88,22 @@ export function transformTmdbMovie(raw: any, region?: string): Movie {
   const year = releaseDateIso ? releaseDateIso.slice(0, 4) : 'TBA';
 
   const cast: CastMember[] = Array.isArray(raw.credits?.cast)
-    ? raw.credits.cast.slice(0, 8).map((c: any) => ({
-        name: c.name || 'Cast Member',
-        role: c.character || 'Actor',
-        photo: c.profile_path
-          ? `https://image.tmdb.org/t/p/w185${c.profile_path}`
-          : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-      }))
+    ? raw.credits.cast
+        .filter((c: any) => Boolean(c?.name))
+        .slice(0, 10)
+        .map((c: any) => ({
+          name: c.name,
+          role: c.character || '',
+          photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : undefined,
+        }))
     : [];
 
-  const directorObj = raw.credits?.crew?.find((cr: any) => cr.job === 'Director');
-  const director = directorObj ? directorObj.name : 'Feature Film';
+  const directors: string[] = Array.isArray(raw.credits?.crew)
+    ? raw.credits.crew
+        .filter((cr: any) => cr.job === 'Director' && cr.name)
+        .map((cr: any) => cr.name as string)
+    : [];
+  const director = directors.length > 0 ? Array.from(new Set(directors)).join(', ') : '';
 
   let trailerYoutubeId: string | undefined = undefined;
   if (Array.isArray(raw.videos?.results)) {
@@ -115,9 +118,7 @@ export function transformTmdbMovie(raw: any, region?: string): Movie {
 
   const runtimeMinutes = typeof raw.runtime === 'number' && raw.runtime > 0 ? raw.runtime : 0;
   const runtime =
-    runtimeMinutes > 0
-      ? `${Math.floor(runtimeMinutes / 60)}h ${runtimeMinutes % 60}m`
-      : 'Feature Film';
+    runtimeMinutes > 0 ? `${Math.floor(runtimeMinutes / 60)}h ${runtimeMinutes % 60}m` : '';
 
   const voteCount = typeof raw.vote_count === 'number' ? raw.vote_count : undefined;
   const popularity = typeof raw.popularity === 'number' ? raw.popularity : undefined;
@@ -136,7 +137,7 @@ export function transformTmdbMovie(raw: any, region?: string): Movie {
     genres: genres.length > 0 ? genres : ['Cinema'],
     poster,
     backdrop,
-    synopsis: raw.overview || 'Synopsis unavailable for this release.',
+    synopsis: raw.overview || '',
     tagline: raw.tagline || undefined,
     runtime,
     releaseDate: formatIsoReleaseDate(releaseDateIso, 'long'),
@@ -144,18 +145,9 @@ export function transformTmdbMovie(raw: any, region?: string): Movie {
     regionalReleases,
     region: region && region !== 'GLOBAL' ? region : undefined,
     director,
-    cast:
-      cast.length > 0
-        ? cast
-        : [
-            {
-              name: 'Ensemble Cast',
-              role: 'Lead',
-              photo:
-                'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-            },
-          ],
+    cast,
     trailerYoutubeId,
+    detailsHydrated: Boolean(raw.credits || runtimeMinutes > 0 || raw.videos),
   };
 }
 
@@ -278,7 +270,10 @@ export async function getLiveTrending(
 export async function getLiveTopRated(apiKey?: string, page = 1): Promise<Movie[]> {
   const data = await fetchFromTmdb('/movie/top_rated', apiKey, { page: page.toString() }, 21600);
   const mapped = (data.results || []).map((item: any) => transformTmdbMovie(item));
-  return classifyAndSortMovies(mapped, 'toprated', { minVoteCount: 300 });
+  return classifyAndSortMovies(mapped, 'toprated', {
+    minVoteCount: 1000,
+    preserveProviderOrder: true,
+  });
 }
 
 /**
@@ -372,6 +367,33 @@ export async function getLiveMovieDetails(
       21600
     );
     return transformTmdbMovie(data, region);
+  } catch {
+    return null;
+  }
+}
+
+export async function getLiveMovieBundle(
+  id: number | string,
+  apiKey?: string,
+  region?: string
+): Promise<{ movie: Movie; similar: Movie[] } | null> {
+  try {
+    const data = await fetchFromTmdb(
+      `/movie/${id}`,
+      apiKey,
+      {
+        append_to_response: 'credits,videos,similar,release_dates',
+      },
+      21600
+    );
+    const movie = transformTmdbMovie(data, region);
+    const similar = Array.isArray(data?.similar?.results)
+      ? data.similar.results
+          .filter((item: any) => Boolean(item?.poster_path))
+          .slice(0, 6)
+          .map((item: any) => transformTmdbMovie(item, region))
+      : [];
+    return { movie, similar };
   } catch {
     return null;
   }

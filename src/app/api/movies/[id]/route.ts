@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { getLiveMovieDetails, getTmdbApiKey } from '@/lib/tmdb';
 import { getOmdbMovieDetails } from '@/lib/omdb';
-import { getMovieById } from '@/data/Movies';
+import { getMovieById, type Movie } from '@/data/Movies';
+import { resolveWithResilientCache } from '@/lib/movieCache';
+
+const DETAIL_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+function getKeyScope(customKey?: string): string {
+  if (!customKey || !customKey.trim()) return 'server';
+  return createHash('sha256').update(customKey.trim()).digest('hex').slice(0, 12);
+}
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
@@ -17,7 +26,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     !/^tt/i.test(id) &&
     (!requestedTitle || localMovie?.title.toLowerCase() === requestedTitle);
 
-  // If this matches a local curated ID cleanly and we aren't explicitly hydrating a distinct live ID
   if (isInternalCuratedId && localMovie && (!tmdbConfigured || Number(id) < 400)) {
     return NextResponse.json(
       {
@@ -29,55 +37,66 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     );
   }
 
-  // 1. Prefer live TMDB full film details when configured
-  if (tmdbConfigured) {
-    const liveMovie = await getLiveMovieDetails(id, customKey, region);
-    if (liveMovie) {
-      return NextResponse.json(
-        {
-          source: 'tmdb_live',
-          tmdbConfigured: true,
-          movie: liveMovie,
-        },
-        {
-          headers: customKey
-            ? { 'Cache-Control': 'private, no-store' }
-            : { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' },
+  const cacheKey = `detail::${id}::${region}::${getKeyScope(customKey)}`;
+
+  try {
+    const result = await resolveWithResilientCache<Movie>({
+      key: cacheKey,
+      ttlMs: DETAIL_TTL_MS,
+      fetcher: async () => {
+        if (tmdbConfigured) {
+          const liveMovie = await getLiveMovieDetails(id, customKey, region);
+          if (liveMovie) {
+            return { data: liveMovie, source: 'tmdb_live' };
+          }
         }
-      );
-    }
-  }
 
-  // 2. Try OMDb details ONLY for IMDb-formatted IDs (`tt...` or >= 10000), never for synthetic local IDs like 101
-  if (/^tt/i.test(id) || (/^\d+$/.test(id) && Number(id) >= 10000)) {
-    const omdbMovie = await getOmdbMovieDetails(id);
-    if (omdbMovie) {
-      return NextResponse.json(
-        {
-          source: 'omdb_global',
-          tmdbConfigured,
-          movie: omdbMovie,
-        },
-        { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' } }
-      );
-    }
-  }
+        if (/^tt/i.test(id) || (/^\d+$/.test(id) && Number(id) >= 10000)) {
+          const omdbMovie = await getOmdbMovieDetails(id);
+          if (omdbMovie) {
+            return { data: omdbMovie, source: 'omdb_global' };
+          }
+        }
 
-  // 3. Emergency curated fallback
-  if (localMovie) {
+        if (localMovie) {
+          return { data: localMovie, source: 'curated_offline' };
+        }
+
+        throw new Error('MOVIE_NOT_FOUND');
+      },
+      isValid: (m) => Boolean(m && m.title),
+    });
+
+    const isPublic = !customKey && result.source !== 'curated_offline' && !result.degraded;
     return NextResponse.json(
       {
-        source: 'curated_offline',
+        source: result.source,
         tmdbConfigured,
-        degraded: true,
-        movie: localMovie,
+        cacheState: result.cacheState,
+        movie: result.data,
       },
-      { headers: { 'Cache-Control': 'private, no-store' } }
+      {
+        headers: isPublic
+          ? { 'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=43200' }
+          : { 'Cache-Control': 'private, no-store' },
+      }
+    );
+  } catch {
+    if (localMovie) {
+      return NextResponse.json(
+        {
+          source: 'curated_offline',
+          tmdbConfigured,
+          degraded: true,
+          movie: localMovie,
+        },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
+    return NextResponse.json(
+      { source: 'not_found', tmdbConfigured, movie: null },
+      { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }
-
-  return NextResponse.json(
-    { source: 'not_found', tmdbConfigured, movie: null },
-    { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
-  );
 }

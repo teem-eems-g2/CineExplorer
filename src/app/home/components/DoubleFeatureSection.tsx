@@ -123,7 +123,9 @@ function DoubleBillFilmCard({
             {movie.title}
           </h4>
           <p className="text-xs text-cine-muted font-body mb-2.5">
-            {movie.year} · {movie.runtime} · {movie.director}
+            {movie.year}
+            {movie.runtime ? ` · ${movie.runtime}` : ''}
+            {movie.director ? ` · ${movie.director}` : ''}
           </p>
           <p className="text-xs text-cine-foreground/70 font-body line-clamp-3 leading-relaxed mb-4">
             {movie.synopsis}

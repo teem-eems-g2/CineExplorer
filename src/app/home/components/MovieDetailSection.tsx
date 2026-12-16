@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { BookmarkIcon, CalendarIcon, PlayIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
+import CastAvatar from '@/components/CastAvatar';
 import MovieModal from './MovieModal';
 import { featuredMovie, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
@@ -48,9 +49,8 @@ export default function MovieDetailSection() {
     }
 
     const needsDetails =
-      liveCandidate.director === 'Feature Film' ||
-      !liveCandidate.cast ||
-      liveCandidate.cast.length <= 1;
+      !liveCandidate.detailsHydrated &&
+      (!liveCandidate.director || !liveCandidate.runtime || liveCandidate.cast.length === 0);
 
     if (!needsDetails) {
       setHydratedMovie(liveCandidate);
@@ -148,9 +148,11 @@ export default function MovieDetailSection() {
                     <span className="text-xs px-3 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 font-body">
                       {movie.year}
                     </span>
-                    <span className="text-xs px-3 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 font-body">
-                      {movie.runtime}
-                    </span>
+                    {movie.runtime && (
+                      <span className="text-xs px-3 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 font-body">
+                        {movie.runtime}
+                      </span>
+                    )}
                     {movie.genres.map((g) => (
                       <span
                         key={g}
@@ -170,56 +172,60 @@ export default function MovieDetailSection() {
                     </p>
                   )}
 
-                  <div className="flex items-center gap-2 mb-5">
-                    <span className="text-[11px] text-cine-muted font-body uppercase tracking-widest">
-                      Directed by
-                    </span>
-                    <span className="text-sm font-display font-bold text-cine-foreground">
-                      {movie.director}
-                    </span>
-                  </div>
+                  {movie.director && (
+                    <div className="flex items-center gap-2 mb-5">
+                      <span className="text-[11px] text-cine-muted font-body uppercase tracking-widest">
+                        Directed by
+                      </span>
+                      <span className="text-sm font-display font-bold text-cine-foreground">
+                        {movie.director}
+                      </span>
+                    </div>
+                  )}
 
-                  <p className="text-cine-foreground/80 font-body leading-relaxed mb-8 max-w-2xl text-sm sm:text-base">
-                    {movie.synopsis}
-                  </p>
+                  {movie.synopsis && (
+                    <p className="text-cine-foreground/80 font-body leading-relaxed mb-8 max-w-2xl text-sm sm:text-base">
+                      {movie.synopsis}
+                    </p>
+                  )}
 
                   {/* Cast */}
-                  <div className="mb-8">
-                    <p className="text-[11px] font-body font-bold uppercase tracking-widest text-cine-muted mb-3.5">
-                      Starring Cast
-                    </p>
-                    <div
-                      className={`grid grid-cols-1 sm:grid-cols-2 ${
-                        movie.cast.length >= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
-                      } gap-3`}
-                    >
-                      {movie.cast.slice(0, 6).map((actor) => (
-                        <div
-                          key={actor.name}
-                          className="flex items-center gap-3 rounded-xl bg-cine-bg/70 p-2.5 border border-white/[0.08]"
-                        >
-                          <div className="relative w-9 h-9 rounded-full overflow-hidden flex-shrink-0 bg-cine-surface border border-white/10">
-                            <AppImage
-                              src={actor.photo}
-                              alt={actor.name}
-                              width={36}
-                              height={36}
-                              loading="eager"
-                              className="object-cover w-full h-full"
+                  {movie.cast.length > 0 && (
+                    <div className="mb-8">
+                      <p className="text-[11px] font-body font-bold uppercase tracking-widest text-cine-muted mb-3.5">
+                        Starring Cast
+                      </p>
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 ${
+                          movie.cast.length >= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+                        } gap-3`}
+                      >
+                        {movie.cast.slice(0, 6).map((actor) => (
+                          <div
+                            key={actor.name}
+                            className="flex items-center gap-3 rounded-xl bg-cine-bg/70 p-2.5 border border-white/[0.08]"
+                          >
+                            <CastAvatar
+                              name={actor.name}
+                              photo={actor.photo}
+                              size={36}
+                              className="w-9 h-9"
                             />
+                            <div className="min-w-0">
+                              <p className="text-xs font-display font-semibold text-cine-foreground truncate">
+                                {actor.name}
+                              </p>
+                              {actor.role && (
+                                <p className="text-[11px] text-cine-muted font-body truncate">
+                                  {actor.role}
+                                </p>
+                              )}
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-display font-semibold text-cine-foreground truncate">
-                              {actor.name}
-                            </p>
-                            <p className="text-[11px] text-cine-muted font-body truncate">
-                              {actor.role}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div className="flex items-center gap-2 mb-8 text-sm text-cine-muted font-body">
                     <CalendarIcon className="w-4 h-4 text-cine-primary/70" />

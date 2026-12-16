@@ -13,6 +13,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
+import CastAvatar from '@/components/CastAvatar';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import MoviePosterCard from '@/components/MoviePosterCard';
@@ -168,9 +169,11 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
                         <span className="text-xs px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 font-body text-cine-foreground/85">
                           {movie.year}
                         </span>
-                        <span className="text-xs px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 font-body text-cine-foreground/85">
-                          {movie.runtime}
-                        </span>
+                        {movie.runtime && (
+                          <span className="text-xs px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 font-body text-cine-foreground/85">
+                            {movie.runtime}
+                          </span>
+                        )}
                       </div>
 
                       <h1 className="font-display font-extrabold text-3xl sm:text-4xl lg:text-5xl text-cine-foreground tracking-tight leading-tight mb-3">
@@ -247,7 +250,7 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
             <div>
               <h2 className="section-label mb-3">Synopsis</h2>
               <p className="text-cine-foreground/85 font-body text-base leading-relaxed">
-                {movie.synopsis}
+                {movie.synopsis || 'Synopsis details are not yet published for this title.'}
               </p>
             </div>
 
@@ -296,47 +299,53 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
             {/* Cast Gallery */}
             <div>
               <h2 className="section-label mb-4">Cast &amp; Characters</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-                {movie.cast.map((actor) => (
-                  <div
-                    key={actor.name}
-                    className="flex items-center gap-3 glass-card rounded-xl p-3"
-                  >
-                    <div className="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-cine-surface border border-white/10">
-                      <AppImage
-                        src={actor.photo}
-                        alt={actor.name}
-                        width={44}
-                        height={44}
-                        loading="eager"
-                        className="object-cover w-full h-full"
+              {movie.cast.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+                  {movie.cast.map((actor) => (
+                    <div
+                      key={actor.name}
+                      className="flex items-center gap-3 glass-card rounded-xl p-3"
+                    >
+                      <CastAvatar
+                        name={actor.name}
+                        photo={actor.photo}
+                        size={44}
+                        className="w-11 h-11"
                       />
+                      <div className="min-w-0">
+                        <p className="font-display font-bold text-sm text-cine-foreground truncate">
+                          {actor.name}
+                        </p>
+                        {actor.role && (
+                          <p className="text-xs text-cine-muted font-body truncate">{actor.role}</p>
+                        )}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-display font-bold text-sm text-cine-foreground truncate">
-                        {actor.name}
-                      </p>
-                      <p className="text-xs text-cine-muted font-body truncate">{actor.role}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-cine-muted font-body">
+                  Cast credits have not been published for this release yet.
+                </p>
+              )}
             </div>
           </div>
 
           {/* Sidebar Metadata */}
           <aside className="space-y-6">
             <div className="glass-card rounded-2xl p-6 space-y-5">
-              <div>
-                <p className="text-[11px] font-body font-bold uppercase tracking-widest text-cine-muted mb-1">
-                  Director
-                </p>
-                <p className="font-display font-bold text-base text-cine-foreground">
-                  {movie.director}
-                </p>
-              </div>
+              {movie.director && (
+                <div>
+                  <p className="text-[11px] font-body font-bold uppercase tracking-widest text-cine-muted mb-1">
+                    Director
+                  </p>
+                  <p className="font-display font-bold text-base text-cine-foreground">
+                    {movie.director}
+                  </p>
+                </div>
+              )}
 
-              <div className="pt-4 border-t border-white/[0.08]">
+              <div className={movie.director ? 'pt-4 border-t border-white/[0.08]' : ''}>
                 <p className="text-[11px] font-body font-bold uppercase tracking-widest text-cine-muted mb-2">
                   Genres
                 </p>
@@ -358,19 +367,21 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
                   Release Date
                 </span>
                 <span className="font-body font-semibold text-sm text-cine-foreground">
-                  {movie.releaseDate}
+                  {movie.releaseDate || 'TBA'}
                 </span>
               </div>
 
-              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs text-cine-muted font-body">
-                  <ClockIcon className="w-4 h-4 text-cine-primary/70" />
-                  Runtime
-                </span>
-                <span className="font-body font-semibold text-sm text-cine-foreground">
-                  {movie.runtime}
-                </span>
-              </div>
+              {movie.runtime && (
+                <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-cine-muted font-body">
+                    <ClockIcon className="w-4 h-4 text-cine-primary/70" />
+                    Runtime
+                  </span>
+                  <span className="font-body font-semibold text-sm text-cine-foreground">
+                    {movie.runtime}
+                  </span>
+                </div>
+              )}
             </div>
           </aside>
         </div>

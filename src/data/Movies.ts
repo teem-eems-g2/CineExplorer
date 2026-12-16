@@ -9,7 +9,7 @@ import {
 export interface CastMember {
   name: string;
   role: string;
-  photo: string;
+  photo?: string;
 }
 
 export interface Movie {
@@ -24,14 +24,15 @@ export interface Movie {
   backdrop?: string;
   synopsis: string;
   tagline?: string;
-  runtime: string;
+  runtime?: string;
   releaseDate: string;
   releaseDateIso?: string;
   region?: string;
   regionalReleases?: Record<string, string>;
-  director: string;
+  director?: string;
   cast: CastMember[];
   trailerYoutubeId?: string;
+  detailsHydrated?: boolean;
 }
 
 // ── Curated seed collections (classified dynamically by date/votes/popularity below) ──
@@ -1767,7 +1768,7 @@ export function searchMovies(query: string): Movie[] {
   return allMovies.filter((movie) => {
     return (
       movie.title.toLowerCase().includes(q) ||
-      movie.director.toLowerCase().includes(q) ||
+      (movie.director || '').toLowerCase().includes(q) ||
       movie.genres.some((g) => g.toLowerCase().includes(q)) ||
       movie.cast.some(
         (c) => c.name.toLowerCase().includes(q) || c.role.toLowerCase().includes(q)

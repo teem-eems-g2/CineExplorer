@@ -23,31 +23,22 @@ export async function searchOmdb(query: string): Promise<Movie[]> {
     if (data.Response === 'True' && Array.isArray(data.Search)) {
       const movies: Movie[] = data.Search.map((item: any, idx: number) => {
         const numId = parseInt(item.imdbID.replace(/\D/g, ''), 10) || 800000 + idx;
-        const poster =
-          item.Poster && item.Poster !== 'N/A'
-            ? item.Poster
-            : 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80';
+        const poster = item.Poster && item.Poster !== 'N/A' ? item.Poster : '';
 
         return {
           id: numId,
           title: item.Title,
           year: item.Year,
           rating: 0,
-          genres: [item.Type === 'series' ? 'TV Series' : 'Cinema', 'Drama'],
+          genres: [item.Type === 'series' ? 'TV Series' : 'Cinema'],
           poster,
-          backdrop: poster,
-          synopsis: `Experience "${item.Title}" (${item.Year}). Watch official trailers, ratings, and cast details on CineExplorer.`,
-          runtime: 'Feature Film',
+          backdrop: undefined,
+          synopsis: '',
+          runtime: '',
           releaseDate: item.Year,
-          director: 'Feature Film',
-          cast: [
-            {
-              name: 'Leading Cast',
-              role: 'Protagonist',
-              photo:
-                'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-            },
-          ],
+          director: '',
+          cast: [],
+          detailsHydrated: false,
         };
       });
 
@@ -81,11 +72,10 @@ export async function searchOmdb(query: string): Promise<Movie[]> {
               if (detailData.Actors && detailData.Actors !== 'N/A') {
                 movies[0].cast = detailData.Actors.split(', ').map((name: string) => ({
                   name: name.trim(),
-                  role: 'Actor',
-                  photo:
-                    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
+                  role: '',
                 }));
               }
+              movies[0].detailsHydrated = true;
             }
           }
         } catch {
@@ -113,10 +103,7 @@ export async function getOmdbMovieDetails(idOrImdb: string | number): Promise<Mo
     const data = await res.json();
     if (data.Response === 'True') {
       const numId = parseInt(data.imdbID.replace(/\D/g, ''), 10) || 888888;
-      const poster =
-        data.Poster && data.Poster !== 'N/A'
-          ? data.Poster
-          : 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80';
+      const poster = data.Poster && data.Poster !== 'N/A' ? data.Poster : '';
       const genres =
         data.Genre && data.Genre !== 'N/A'
           ? data.Genre.split(', ').map((g: string) => g.trim())
@@ -125,18 +112,9 @@ export async function getOmdbMovieDetails(idOrImdb: string | number): Promise<Mo
         data.Actors && data.Actors !== 'N/A'
           ? data.Actors.split(', ').map((name: string) => ({
               name: name.trim(),
-              role: 'Cast',
-              photo:
-                'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
+              role: '',
             }))
-          : [
-              {
-                name: 'Ensemble Cast',
-                role: 'Lead',
-                photo:
-                  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-              },
-            ];
+          : [];
 
       const iso = parseReleaseDateToIso(data.Released);
 
@@ -148,19 +126,19 @@ export async function getOmdbMovieDetails(idOrImdb: string | number): Promise<Mo
         voteCount: parseOmdbVotes(data.imdbVotes),
         genres,
         poster,
-        backdrop: poster,
-        synopsis:
-          data.Plot && data.Plot !== 'N/A' ? data.Plot : 'No synopsis available for this title.',
+        backdrop: undefined,
+        synopsis: data.Plot && data.Plot !== 'N/A' ? data.Plot : '',
         tagline: data.Awards && data.Awards !== 'N/A' ? data.Awards : undefined,
-        runtime: data.Runtime && data.Runtime !== 'N/A' ? data.Runtime : 'Feature Film',
+        runtime: data.Runtime && data.Runtime !== 'N/A' ? data.Runtime : '',
         releaseDate: iso
           ? formatIsoReleaseDate(iso, 'long')
           : data.Released && data.Released !== 'N/A'
             ? data.Released
             : data.Year,
         releaseDateIso: iso || undefined,
-        director: data.Director && data.Director !== 'N/A' ? data.Director : 'Feature Film',
+        director: data.Director && data.Director !== 'N/A' ? data.Director : '',
         cast,
+        detailsHydrated: true,
       };
     }
   } catch (err) {

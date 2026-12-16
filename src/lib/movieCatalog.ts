@@ -319,14 +319,31 @@ export function classifyAndSortMovies(
   }
 
   if (category === 'toprated') {
-    const withValidRating = unique.filter((m) => m.rating > 0);
-    const qualified = withValidRating.filter((m) =>
+    const released = unique.filter((m) => {
+      if (m.rating <= 0) return false;
+      const iso = resolveEffectiveReleaseIso(m, region);
+      return !iso || iso <= todayIso;
+    });
+    const qualified = released.filter((m) =>
       m.voteCount !== undefined ? m.voteCount >= minVoteCount : true
     );
-    const pool = qualified.length >= 6 ? qualified : withValidRating;
+    const pool = qualified.length >= 6 ? qualified : released;
+
+    if (preserveProviderOrder) {
+      return pool.slice(0, limit);
+    }
+
+    const bayesian = (m: Movie) => {
+      const v = m.voteCount ?? 1500;
+      const mMin = 1500;
+      const prior = 7.0;
+      return (v / (v + mMin)) * m.rating + (mMin / (v + mMin)) * prior;
+    };
 
     return [...pool]
       .sort((a, b) => {
+        const diff = bayesian(b) - bayesian(a);
+        if (Math.abs(diff) > 0.001) return diff;
         if (b.rating !== a.rating) return b.rating - a.rating;
         return (b.voteCount ?? 0) - (a.voteCount ?? 0);
       })

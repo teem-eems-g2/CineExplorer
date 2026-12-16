@@ -8,7 +8,7 @@ import {
   getSimilarMovies,
   type Movie,
 } from '@/data/Movies';
-import { getLiveMovieDetails, getLiveTrending, isTmdbConfigured } from '@/lib/tmdb';
+import { getLiveMovieBundle, getLiveTrending, isTmdbConfigured } from '@/lib/tmdb';
 import { getOmdbMovieDetails } from '@/lib/omdb';
 import MovieDetailClient from './MovieDetailClient';
 
@@ -23,22 +23,33 @@ export async function generateStaticParams() {
   return ids;
 }
 
-async function resolveMovieForPage(id: string): Promise<Movie | undefined> {
-  if (isTmdbConfigured()) {
-    const live = await getLiveMovieDetails(id);
-    if (live) return live;
+async function resolveMovieForPage(
+  id: string
+): Promise<{ movie: Movie; similar: Movie[] } | undefined> {
+  const local = getMovieById(id);
+  const isSyntheticLocalId = Boolean(local) && /^\d+$/.test(id) && Number(id) < 400;
+
+  if (!isSyntheticLocalId && isTmdbConfigured()) {
+    const bundle = await getLiveMovieBundle(id);
+    if (bundle) return bundle;
   }
 
-  const local = getMovieById(id);
-  if (local) return local;
+  if (local) {
+    return { movie: local, similar: getSimilarMovies(local.id, 6) };
+  }
 
-  const omdb = await getOmdbMovieDetails(id);
-  return omdb || undefined;
+  if (/^tt/i.test(id) || (/^\d+$/.test(id) && Number(id) >= 10000)) {
+    const omdb = await getOmdbMovieDetails(id);
+    if (omdb) return { movie: omdb, similar: [] };
+  }
+
+  return undefined;
 }
 
 export async function generateMetadata({ params }: MoviePageProps): Promise<Metadata> {
   const { id } = await params;
-  const movie = await resolveMovieForPage(id);
+  const resolved = await resolveMovieForPage(id);
+  const movie = resolved?.movie;
 
   if (!movie) {
     return {
@@ -52,20 +63,21 @@ export async function generateMetadata({ params }: MoviePageProps): Promise<Meta
     openGraph: {
       title: `${movie.title} (${movie.year})`,
       description: movie.synopsis,
-      images: [movie.backdrop || movie.poster],
+      images: movie.backdrop || movie.poster ? [movie.backdrop || movie.poster] : undefined,
     },
   };
 }
 
 export default async function MoviePage({ params }: MoviePageProps) {
   const { id } = await params;
-  const movie = await resolveMovieForPage(id);
+  const resolved = await resolveMovieForPage(id);
 
-  if (!movie) {
+  if (!resolved) {
     notFound();
   }
 
-  let similar = getSimilarMovies(movie.id, 6);
+  const { movie } = resolved;
+  let similar = resolved.similar;
   if (similar.length === 0 && isTmdbConfigured()) {
     try {
       const livePool = await getLiveTrending(undefined, 'week');

@@ -161,12 +161,19 @@ export default function CinemaRouletteModal({ isOpen, onClose }: CinemaRouletteM
 
             <div className="flex-1 text-center sm:text-left min-w-0">
               <div className="flex items-center justify-center sm:justify-start gap-2 mb-2">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-display font-bold bg-cine-gold/15 text-cine-gold border border-cine-gold/30">
-                  <StarIcon className="w-3 h-3" />
-                  {currentDisplayMovie.rating.toFixed(1)}
-                </span>
+                {currentDisplayMovie.rating > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-display font-bold bg-cine-gold/15 text-cine-gold border border-cine-gold/30">
+                    <StarIcon className="w-3 h-3" />
+                    {currentDisplayMovie.rating.toFixed(1)}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded text-[11px] font-display font-semibold bg-cine-primary/15 text-cine-primary border border-cine-primary/30">
+                    Preview
+                  </span>
+                )}
                 <span className="text-xs text-cine-muted font-body">
-                  {currentDisplayMovie.year} · {currentDisplayMovie.runtime}
+                  {currentDisplayMovie.year}
+                  {currentDisplayMovie.runtime ? ` · ${currentDisplayMovie.runtime}` : ''}
                 </span>
               </div>
 

@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const title = (searchParams.get('title') || '').trim();
   const year = (searchParams.get('year') || '').trim();
-  const id = searchParams.get('id');
+  const id = searchParams.get('id') || searchParams.get('tmdbId');
   const customKey = request.headers.get('x-tmdb-key') || searchParams.get('key') || undefined;
 
   if (!title) {

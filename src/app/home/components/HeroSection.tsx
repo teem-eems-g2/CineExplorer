@@ -42,6 +42,8 @@ export default function HeroSection() {
   const [searchSource, setSearchSource] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [hydratedSlides, setHydratedSlides] = useState<Record<string, Movie>>({});
+  const fetchedSlideIdsRef = useRef<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const {
@@ -87,7 +89,8 @@ export default function HeroSection() {
       }
     }
 
-    return candidates.map((movie, idx) => {
+    return candidates.map((rawMovie, idx) => {
+      const movie = hydratedSlides[String(rawMovie.id)] || rawMovie;
       const upcomingFlag = isMovieUpcoming(movie, new Date(), tz, region);
       const isTrendingLead =
         idx === 0 &&
@@ -114,8 +117,37 @@ export default function HeroSection() {
     categoryFeeds.now_playing.source,
     categoryFeeds.upcoming.movies,
     categoryFeeds.upcoming.source,
+    hydratedSlides,
     region,
   ]);
+
+  // Lazily hydrate only the 3 marquee spotlight slides on demand (cached server-side 6h)
+  useEffect(() => {
+    const headers: Record<string, string> = {};
+    if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
+
+    for (const slide of heroSlides) {
+      const m = slide.movie;
+      const key = `${m.id}::${region}`;
+      const needsHydration = !m.detailsHydrated && (!m.runtime || !m.director);
+      if (!needsHydration || fetchedSlideIdsRef.current.has(key)) continue;
+
+      fetchedSlideIdsRef.current.add(key);
+      fetch(
+        `/api/movies/${m.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(m.title)}`,
+        { headers }
+      )
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.movie) {
+            setHydratedSlides((prev) => ({ ...prev, [String(m.id)]: data.movie }));
+          }
+        })
+        .catch(() => {
+          // Keep existing slide summary if detail hydration fails
+        });
+    }
+  }, [heroSlides, region, tmdbKey]);
 
   useEffect(() => {
     if (
@@ -629,9 +661,11 @@ export default function HeroSection() {
                           </span>
                         )}
                         <span className="text-xs text-cine-muted font-body">{slideMovie.year}</span>
-                        <span className="text-xs text-cine-muted font-body hidden sm:inline">
-                          · {slideMovie.runtime}
-                        </span>
+                        {slideMovie.runtime && (
+                          <span className="text-xs text-cine-muted font-body hidden sm:inline">
+                            · {slideMovie.runtime}
+                          </span>
+                        )}
                       </div>
 
                       <h2 className="font-display font-bold text-lg sm:text-xl text-cine-foreground leading-snug line-clamp-2 mb-1.5">

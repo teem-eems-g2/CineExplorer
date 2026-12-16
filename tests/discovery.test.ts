@@ -184,3 +184,38 @@ test('top rated enforces vote-count qualification and deduplication removes over
   );
   assert.equal(topRated[0].title, 'Acclaimed Classic');
 });
+
+test('top rated preserves confidence ranking against low-sample hype outliers and excludes unreleased titles', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+  const futureFilm = makeMovie({
+    id: 70,
+    title: 'Unreleased Hype',
+    rating: 9.8,
+    voteCount: 5000,
+    releaseDateIso: '2026-12-25',
+  });
+  const thinSampleFilm = makeMovie({
+    id: 71,
+    title: 'Thin Sample 9.0',
+    rating: 9.0,
+    voteCount: 350,
+    releaseDateIso: '2026-06-01',
+  });
+  const shawshank = makeMovie({
+    id: 72,
+    title: 'Established Classic',
+    rating: 8.7,
+    voteCount: 27000,
+    releaseDateIso: '1994-09-23',
+  });
+
+  const ordered = classifyAndSortMovies([futureFilm, thinSampleFilm, shawshank], 'toprated', {
+    now,
+    minVoteCount: 300,
+  });
+  assert.equal(
+    ordered.some((m) => m.title === 'Unreleased Hype'),
+    false
+  );
+  assert.equal(ordered[0].title, 'Established Classic');
+});

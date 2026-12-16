@@ -19,6 +19,7 @@ interface AppImageProps {
   fill?: boolean;
   sizes?: string;
   onClick?: () => void;
+  onError?: () => void;
   fallbackSrc?: string;
   loading?: 'lazy' | 'eager';
   unoptimized?: boolean;
@@ -37,6 +38,7 @@ const AppImage = memo(function AppImage({
   fill = false,
   sizes,
   onClick,
+  onError: onErrorProp,
   fallbackSrc = DEFAULT_POSTER_FALLBACK,
   loading = 'lazy',
   unoptimized = false,
@@ -60,12 +62,13 @@ const AppImage = memo(function AppImage({
   const resolvedUnoptimized = unoptimized || isExternalOrData;
 
   const handleError = useCallback(() => {
+    onErrorProp?.();
     if (!hasError && imageSrc !== fallbackSrc) {
       setImageSrc(fallbackSrc);
       setHasError(true);
     }
     setIsLoading(false);
-  }, [hasError, imageSrc, fallbackSrc]);
+  }, [hasError, imageSrc, fallbackSrc, onErrorProp]);
 
   const handleLoad = useCallback(() => {
     setIsLoading(false);
