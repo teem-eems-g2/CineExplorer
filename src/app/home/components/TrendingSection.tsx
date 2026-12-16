@@ -354,6 +354,7 @@ export default function TrendingSection() {
                         isInWatchlist={isInWatchlist(movie.id)}
                         onToggleWatchlist={() => toggleWatchlist(movie)}
                         sizes="212px"
+                        loading={i < 6 ? 'eager' : 'lazy'}
                       />
                     </div>
                   ))}

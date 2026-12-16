@@ -248,7 +248,7 @@ export default function GenreSection() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {displayedMovies.map((movie) => (
+              {displayedMovies.map((movie, idx) => (
                 <MoviePosterCard
                   key={movie.id}
                   movie={movie}
@@ -258,6 +258,7 @@ export default function GenreSection() {
                   isInWatchlist={isInWatchlist(movie.id)}
                   onToggleWatchlist={() => toggleWatchlist(movie)}
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
+                  loading={idx < 6 ? 'eager' : 'lazy'}
                 />
               ))}
             </div>

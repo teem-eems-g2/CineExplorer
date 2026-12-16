@@ -77,7 +77,7 @@ const AppImage = memo(function AppImage({
   const imageClassName = useMemo(() => {
     const classes = ['transition-opacity duration-300', className];
     if (isLoading && !hasError) {
-      classes.push('bg-cine-surface');
+      classes.push('bg-cine-surface shimmer');
     }
     if (onClick) {
       classes.push('cursor-pointer hover:opacity-90');
