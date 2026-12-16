@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 
 interface StatItem {
   value: number;
@@ -10,18 +11,27 @@ interface StatItem {
 }
 
 const stats: StatItem[] = [
-  { value: 10000, suffix: '+', label: 'Movies & Shows', description: 'Across all genres and eras' },
-  { value: 50, suffix: '+', label: 'Genres', description: 'From action to avant-garde' },
-  { value: 98, suffix: '%', label: 'Accuracy', description: 'TMDB-powered real-time data' },
-  { value: 4, suffix: 'M+', label: 'Searches Daily', description: 'By cinephiles worldwide' },
+  { value: 10000, suffix: '+', label: 'Movies & Shows', description: 'Across eras and genres' },
+  { value: 50, suffix: '+', label: 'Categories', description: 'From classics to avant-garde' },
+  { value: 98, suffix: '%', label: 'Metadata Match', description: 'TMDB & OMDb live sync' },
+  { value: 4, suffix: 'M+', label: 'Daily Queries', description: 'Across global cinema' },
 ];
 
-function useCountUp(target: number, duration = 1800, active: boolean) {
-  const [count, setCount] = useState(0);
+function useCountUp(target: number, duration = 1400, active: boolean) {
+  const [count, setCount] = useState(target);
+
   useEffect(() => {
     if (!active) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setCount(target);
+      return;
+    }
     let start = 0;
     const step = target / (duration / 16);
+    setCount(0);
     const timer = setInterval(() => {
       start += step;
       if (start >= target) {
@@ -33,11 +43,12 @@ function useCountUp(target: number, duration = 1800, active: boolean) {
     }, 16);
     return () => clearInterval(timer);
   }, [target, duration, active]);
+
   return count;
 }
 
 function StatCard({ stat, active }: { stat: StatItem; active: boolean }) {
-  const count = useCountUp(stat.value, 1800, active);
+  const count = useCountUp(stat.value, 1400, active);
   const display =
     stat.value >= 1000
       ? count >= 1000
@@ -46,13 +57,13 @@ function StatCard({ stat, active }: { stat: StatItem; active: boolean }) {
       : count.toString();
 
   return (
-    <div className="glass-card rounded-2xl p-8 text-center group">
-      <div className="font-display font-800 text-4xl md:text-5xl text-gradient mb-2 tracking-tight">
+    <div className="glass-card rounded-2xl p-6 sm:p-8 text-center">
+      <div className="font-display font-extrabold text-3xl sm:text-4xl text-cine-primary mb-1.5 tracking-tight tabular-nums">
         {display}
         {stat.suffix}
       </div>
-      <div className="font-display font-700 text-cine-foreground text-lg mb-1">{stat.label}</div>
-      <div className="text-sm text-cine-foreground/45 font-body leading-relaxed">
+      <div className="font-display font-bold text-cine-foreground text-base mb-1">{stat.label}</div>
+      <div className="text-xs sm:text-sm text-cine-muted font-body leading-relaxed">
         {stat.description}
       </div>
     </div>
@@ -68,7 +79,7 @@ export default function StatsSection() {
       ([entry]) => {
         if (entry.isIntersecting) setActive(true);
       },
-      { threshold: 0.3 }
+      { threshold: 0.2 }
     );
     if (sectionRef.current) observer.observe(sectionRef.current);
     return () => observer.disconnect();
@@ -78,91 +89,66 @@ export default function StatsSection() {
     <section
       ref={sectionRef}
       id="stats"
-      className="py-24 px-6 lg:px-16 bg-cine-bg-secondary reveal-hidden"
+      className="py-20 sm:py-24 px-4 sm:px-6 lg:px-12 bg-cine-bg border-t border-white/[0.06] reveal-hidden"
       aria-labelledby="stats-heading"
     >
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-16">
-          <p className="section-label mb-4">Powered by TMDB</p>
+        <div className="text-center mb-12">
+          <p className="section-label mb-3">Powered by TMDB &amp; OMDb</p>
           <h2
             id="stats-heading"
-            className="font-display font-800 text-4xl md:text-5xl text-cine-foreground tracking-tight mb-6"
+            className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight mb-4"
           >
-            The Numbers Behind <span className="text-gradient">CineExplorer</span>
+            Built for Cinema Discovery
           </h2>
-          <p className="text-cine-foreground/55 font-body text-lg max-w-xl mx-auto leading-relaxed">
-            Real-time data from The Movie Database. Updated daily. Trusted by millions.
+          <p className="text-cine-muted font-body text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+            Real-time release tracking, curated double bills, and rich archival metadata in one
+            place.
           </p>
         </div>
 
-        {/* Stats grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-20">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mb-16">
           {stats.map((stat) => (
             <StatCard key={stat.label} stat={stat} active={active} />
           ))}
         </div>
 
-        {/* Divider */}
-        <div className="divider mb-20" />
+        <div className="divider mb-16" />
 
-        {/* CTA block */}
-        <div className="relative rounded-3xl overflow-hidden glass-card p-12 md:p-16 text-center">
-          {/* Background glow */}
+        <div className="relative rounded-3xl overflow-hidden glass-card p-8 sm:p-12 lg:p-14 text-center">
           <div
-            className="absolute inset-0 opacity-10 pointer-events-none"
+            className="absolute inset-0 opacity-25 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 50%, rgba(255,107,107,0.4) 0%, rgba(232,180,184,0.2) 40%, transparent 70%)',
+                'radial-gradient(ellipse at 50% 40%, rgba(230,200,150,0.16) 0%, transparent 65%)',
             }}
           />
 
-          <div className="relative z-10">
-            <p className="section-label mb-4">Your gateway to cinema</p>
-            <h3 className="font-display font-800 text-3xl md:text-5xl text-cine-foreground tracking-tight mb-6 leading-tight">
-              Start Exploring
-              <br />
-              <span className="text-gradient">10,000+ Titles</span>
+          <div className="relative z-10 max-w-xl mx-auto">
+            <p className="section-label mb-3">Ready for Screening</p>
+            <h3 className="font-display font-extrabold text-3xl sm:text-4xl text-cine-foreground tracking-tight mb-4 leading-tight">
+              Explore the Archive
             </h3>
-            <p className="text-cine-foreground/55 font-body text-lg mb-10 max-w-lg mx-auto">
-              No sign-up required. Search any movie, discover hidden gems, and watch trailers
-              instantly.
+            <p className="text-cine-muted font-body text-sm sm:text-base mb-8">
+              Jump back to the top search bar, browse genre collections, or build your personal
+              watchlist.
             </p>
 
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <a
-                href="#"
-                className="btn-primary flex items-center justify-center gap-2.5 px-10 py-4 rounded-xl text-base font-display font-700"
+                href="#main-content"
+                className="btn-primary inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-sm"
               >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.35-4.35" />
-                </svg>
-                Start Exploring
+                <MagnifyingGlassIcon className="w-4 h-4" />
+                <span>Search Catalog</span>
               </a>
               <a
                 href="#trending"
-                className="btn-ghost flex items-center justify-center gap-2.5 px-10 py-4 rounded-xl text-base font-display font-600"
+                className="btn-ghost inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-sm"
               >
-                Browse Trending
+                <span>Browse Trending</span>
               </a>
             </div>
-
-            {/* TMDB attribution */}
-            <p className="text-xs text-cine-foreground/25 font-body mt-10">
-              Data provided by{' '}
-              <span className="text-cine-primary/50 font-600">The Movie Database (TMDB)</span>. Not
-              affiliated with or endorsed by TMDB.
-            </p>
           </div>
         </div>
       </div>

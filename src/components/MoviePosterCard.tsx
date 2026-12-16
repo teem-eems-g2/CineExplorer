@@ -17,6 +17,7 @@ interface MoviePosterCardProps {
   isInWatchlist?: boolean;
   onToggleWatchlist?: () => void;
   sizes?: string;
+  loading?: 'lazy' | 'eager';
 }
 
 export default function MoviePosterCard({
@@ -29,6 +30,7 @@ export default function MoviePosterCard({
   isInWatchlist = false,
   onToggleWatchlist,
   sizes = '(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 220px',
+  loading = 'lazy',
 }: MoviePosterCardProps) {
   const isUpcoming = Number.parseInt(movie.year, 10) >= 2026;
 
@@ -40,7 +42,7 @@ export default function MoviePosterCard({
         fill
         className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
         sizes={sizes}
-        loading="lazy"
+        loading={loading}
       />
 
       {/* Bottom Scrim */}

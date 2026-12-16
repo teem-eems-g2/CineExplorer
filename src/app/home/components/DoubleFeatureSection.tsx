@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import { BookmarkIcon, ClockIcon, PlayIcon, TicketIcon } from '@heroicons/react/24/outline';
+import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
 import { allMovies, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
@@ -22,45 +24,45 @@ const DOUBLE_FEATURES: DoubleFeaturePair[] = [
     id: 'desert-stars',
     marqueeTitle: 'The Desert & The Stars',
     tagline: 'From the Spice Sands of Arrakis to the Event Horizon of Gargantua.',
-    themeNotes: 'A cosmic masterclass in scale, destiny, and the human spirit.',
-    runtimeTotal: '5h 32m of pure cinematic majesty',
+    themeNotes: 'Grand-scale sci-fi in sight, sound, and human devotion.',
+    runtimeTotal: '5h 32m total runtime',
     film1Title: 'Dune: Part Two',
     film2Title: 'Interstellar',
     bridgeReason:
-      'Both films redefine grand-scale sci-fi through Hans Zimmer’s transcendent scores and intimate father-child emotional anchors.',
+      'Both films redefine modern sci-fi scale through monumental Hans Zimmer scores and deeply human emotional anchors.',
   },
   {
     id: 'chaos-empire',
-    marqueeTitle: 'Blood in the Arena & Fire in the Streets',
-    tagline: 'When institutions crumble, heroes are forged in vengeance.',
-    themeNotes: 'Colosseum spectacle meets Gotham’s moral abyss.',
-    runtimeTotal: '5h 00m of pulse-pounding drama',
+    marqueeTitle: 'Arena & Gotham',
+    tagline: 'When institutions fracture, resolve is tested in fire.',
+    themeNotes: 'Colosseum spectacle paired with Gotham’s moral abyss.',
+    runtimeTotal: '5h 00m total runtime',
     film1Title: 'Gladiator II',
     film2Title: 'The Dark Knight',
     bridgeReason:
-      'Lucius in Rome and Bruce Wayne in Gotham both confront charismatic psychopaths who want to see their civilization burn.',
+      'Two portraits of crumbling empires where protagonists confront charismatic forces intent on disorder.',
   },
   {
     id: 'barbenheimer',
     marqueeTitle: 'The Barbenheimer Paradox',
-    tagline: 'Existential dread wrapped in bubblegum pink, paired with the dawn of the atomic age.',
-    themeNotes: 'The cultural phenomenon that saved modern theatrical moviegoing.',
-    runtimeTotal: '4h 54m cultural triumph',
+    tagline: 'Existential reckoning in neon pink alongside the dawn of the atomic age.',
+    themeNotes: 'The defining theatrical cultural pairing of its era.',
+    runtimeTotal: '4h 54m total runtime',
     film1Title: 'Barbie',
     film2Title: 'Oppenheimer',
     bridgeReason:
-      'Both investigate what happens when an idea escapes its creator’s control and permanently alters human reality.',
+      'Both examine what unfolds when a creation outgrows its maker and reshapes the world around it.',
   },
   {
     id: 'perfection-madness',
     marqueeTitle: 'The Price of Immortality',
-    tagline: 'When the desire to be legendary demands the ultimate bodily sacrifice.',
-    themeNotes: 'Blood on the drumhead and blood in the mirror.',
-    runtimeTotal: '4h 07m of visceral tension',
+    tagline: 'When the hunger to be remembered demands everything.',
+    themeNotes: 'Relentless obsession across music and identity.',
+    runtimeTotal: '4h 07m total runtime',
     film1Title: 'Whiplash',
     film2Title: 'The Substance',
     bridgeReason:
-      'Two unrelenting allegories examining how relentless pursuit of perfection destroys the soul from the inside out.',
+      'Two razor-sharp allegories exploring how an uncompromising pursuit of perfection consumes the self.',
   },
 ];
 
@@ -73,6 +75,98 @@ const FAMOUS_QUOTES = [
   { quote: 'Long live the fighters.', film: 'Dune: Part Two' },
   { quote: 'There are no two words in English more harmful than "good job".', film: 'Whiplash' },
 ];
+
+function DoubleBillFilmCard({
+  movie,
+  partLabel,
+  onWatchTrailer,
+  onShowDetails,
+  inWatchlist,
+  onToggleWatchlist,
+}: {
+  movie: Movie;
+  partLabel: string;
+  onWatchTrailer: () => void;
+  onShowDetails: () => void;
+  inWatchlist: boolean;
+  onToggleWatchlist: () => void;
+}) {
+  return (
+    <div className="lg:col-span-5 rounded-2xl bg-cine-bg/80 border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row gap-4 group">
+      <div
+        onClick={onShowDetails}
+        className="relative w-32 sm:w-36 mx-auto sm:mx-0 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0 cursor-pointer border border-white/10"
+      >
+        <AppImage
+          src={movie.poster}
+          alt={movie.title}
+          fill
+          className="object-cover group-hover:scale-105 transition-transform duration-500"
+          sizes="150px"
+          loading="lazy"
+        />
+      </div>
+
+      <div className="flex-1 min-w-0 flex flex-col justify-between">
+        <div>
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[10px] font-display font-bold uppercase text-cine-primary tracking-[0.16em]">
+              {partLabel}
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs text-cine-gold font-display font-bold">
+              <StarIcon className="w-3 h-3" />
+              {movie.rating.toFixed(1)}
+            </span>
+          </div>
+
+          <h4 className="font-display font-bold text-lg text-cine-foreground mb-1 line-clamp-1">
+            {movie.title}
+          </h4>
+          <p className="text-xs text-cine-muted font-body mb-2.5">
+            {movie.year} · {movie.runtime} · {movie.director}
+          </p>
+          <p className="text-xs text-cine-foreground/70 font-body line-clamp-3 leading-relaxed mb-4">
+            {movie.synopsis}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 pt-3 border-t border-white/[0.08]">
+          <button
+            type="button"
+            onClick={onWatchTrailer}
+            className="btn-accent flex-1 py-2 px-3 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <PlayIcon className="w-3.5 h-3.5" />
+            <span>Trailer</span>
+          </button>
+          <button
+            type="button"
+            onClick={onShowDetails}
+            className="btn-ghost px-3 py-2 rounded-lg text-xs whitespace-nowrap"
+          >
+            Details
+          </button>
+          <button
+            type="button"
+            onClick={onToggleWatchlist}
+            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors flex-shrink-0 ${
+              inWatchlist
+                ? 'bg-cine-primary border-cine-primary text-cine-bg'
+                : 'bg-white/[0.04] border-white/12 text-cine-muted hover:text-cine-foreground'
+            }`}
+            aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
+          >
+            {inWatchlist ? (
+              <BookmarkSolidIcon className="w-3.5 h-3.5" />
+            ) : (
+              <BookmarkIcon className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function DoubleFeatureSection() {
   const [activePairId, setActivePairId] = useState<string>('desert-stars');
@@ -92,244 +186,121 @@ export default function DoubleFeatureSection() {
     <>
       <section
         id="double-feature"
-        className="py-20 bg-cine-bg-secondary relative overflow-hidden border-y border-white/06"
+        className="py-20 sm:py-24 bg-cine-bg relative overflow-hidden border-t border-white/[0.06]"
         aria-labelledby="double-feature-heading"
       >
-        {/* Quotes Marquee */}
-        <div className="relative mb-16 py-3 border-y border-white/06 overflow-hidden bg-black/40">
-          <div className="flex gap-12 whitespace-nowrap animate-marquee">
+        {/* Editorial Quotes Ribbon */}
+        <div className="relative mb-16 py-3 border-y border-white/[0.07] overflow-hidden bg-cine-bg-secondary/70">
+          <div className="flex gap-12 whitespace-nowrap animate-marquee motion-reduce:animate-none">
             {FAMOUS_QUOTES.concat(FAMOUS_QUOTES).map((item, i) => (
-              <div key={i} className="flex items-center gap-3 text-xs md:text-sm font-display">
-                <span className="text-cine-accent font-700">“{item.quote}”</span>
+              <div key={i} className="flex items-center gap-3 text-xs sm:text-sm">
+                <span className="font-editorial italic text-cine-primary">
+                  &ldquo;{item.quote}&rdquo;
+                </span>
                 <span className="text-cine-muted font-body">— {item.film}</span>
-                <span className="text-white/20">✦</span>
+                <span className="text-white/15">·</span>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-6 lg:px-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
           {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🎟️</span>
+              <div className="flex items-center gap-2 mb-2.5">
+                <TicketIcon className="w-4 h-4 text-cine-primary" />
                 <p className="section-label">Curator&apos;s Marquee</p>
               </div>
               <h2
                 id="double-feature-heading"
-                className="font-display font-800 text-3xl sm:text-4xl md:text-5xl text-cine-foreground tracking-tight"
+                className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight"
               >
-                The Ultimate Double Feature
+                The Double Feature
               </h2>
-              <p className="text-cine-muted font-body text-sm md:text-base mt-2 max-w-xl">
-                Two complementary masterpieces paired together for an unforgettable movie night.
+              <p className="text-cine-muted font-body text-sm sm:text-base mt-2 max-w-xl">
+                Two complementary films paired in conversation for a cohesive evening screening.
               </p>
             </div>
 
-            {/* Selector tabs */}
+            {/* Selector Tabs */}
             <div className="flex flex-wrap gap-2">
-              {DOUBLE_FEATURES.map((pair) => (
-                <button
-                  key={pair.id}
-                  onClick={() => setActivePairId(pair.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-display font-600 transition-all ${
-                    activePairId === pair.id
-                      ? 'bg-cine-accent text-white shadow-glow-accent'
-                      : 'glass text-cine-foreground/70 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {pair.marqueeTitle}
-                </button>
-              ))}
+              {DOUBLE_FEATURES.map((pair) => {
+                const active = activePairId === pair.id;
+                return (
+                  <button
+                    key={pair.id}
+                    type="button"
+                    onClick={() => setActivePairId(pair.id)}
+                    aria-pressed={active}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-display font-semibold whitespace-nowrap transition-colors border ${
+                      active
+                        ? 'bg-cine-primary text-cine-bg border-cine-primary'
+                        : 'bg-cine-surface/70 border-white/10 text-cine-muted hover:text-cine-foreground hover:border-white/25'
+                    }`}
+                  >
+                    {pair.marqueeTitle}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Double Bill Showcase Card */}
-          <div className="glass-card rounded-3xl p-6 sm:p-10 border border-white/10 relative overflow-hidden backdrop-blur-2xl">
-            {/* Pair Header info */}
-            <div className="text-center max-w-3xl mx-auto mb-10">
-              <span className="text-xs font-display font-700 uppercase tracking-widest text-cine-primary px-3 py-1 rounded-full bg-white/06 border border-white/10 inline-block mb-3">
-                Tonight&apos;s Double Bill
+          {/* Double Bill Card */}
+          <div className="glass-card rounded-3xl p-6 sm:p-8 lg:p-10">
+            <div className="text-center max-w-2xl mx-auto mb-8">
+              <span className="text-[11px] font-display font-bold uppercase tracking-[0.2em] text-cine-primary px-3 py-1 rounded-full bg-cine-primary/10 border border-cine-primary/25 inline-block mb-3">
+                Evening Program
               </span>
-              <h3 className="font-display font-800 text-2xl sm:text-4xl text-white mb-2">
+              <h3 className="font-display font-extrabold text-2xl sm:text-3xl text-cine-foreground mb-2">
                 {currentPair.marqueeTitle}
               </h3>
-              <p className="font-display italic text-sm sm:text-base text-cine-primary/90 mb-3">
+              <p className="font-editorial italic text-base sm:text-lg text-cine-primary/90 mb-3">
                 &ldquo;{currentPair.tagline}&rdquo;
               </p>
-              <div className="flex items-center justify-center gap-3 text-xs text-cine-muted font-body">
-                <span>⏱️ {currentPair.runtimeTotal}</span>
-                <span>•</span>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-cine-muted font-body">
+                <span className="inline-flex items-center gap-1">
+                  <ClockIcon className="w-3.5 h-3.5 text-cine-primary" />
+                  {currentPair.runtimeTotal}
+                </span>
+                <span>·</span>
                 <span>{currentPair.themeNotes}</span>
               </div>
             </div>
 
-            {/* Two Movie Cards Facing Each Other with "VS / +" in center */}
-            <div className="grid grid-cols-1 lg:grid-cols-11 gap-6 items-center">
-              {/* Movie 1 (5 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-11 gap-5 items-center">
               {movie1 && (
-                <div className="lg:col-span-5 glass-dark rounded-2xl overflow-hidden border border-white/10 flex flex-col sm:flex-row p-4 gap-4 group">
-                  <div className="relative w-full sm:w-36 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0">
-                    <AppImage
-                      src={movie1.poster}
-                      alt={movie1.title}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                      sizes="150px"
-                    />
-                  </div>
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-display font-700 uppercase text-cine-accent tracking-wider">
-                          Part One
-                        </span>
-                        <span className="text-xs text-cine-gold font-display font-700">
-                          ★ {movie1.rating.toFixed(1)}
-                        </span>
-                      </div>
-                      <h4 className="font-display font-800 text-lg text-white mb-1">
-                        {movie1.title}
-                      </h4>
-                      <p className="text-xs text-cine-muted font-body mb-2">
-                        {movie1.year} • {movie1.runtime} • Dir. {movie1.director}
-                      </p>
-                      <p className="text-xs text-cine-foreground/70 font-body line-clamp-3 leading-relaxed mb-4">
-                        {movie1.synopsis}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t border-white/06">
-                      <button
-                        onClick={() => openTrailer(movie1)}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-display font-600 bg-cine-accent/20 border border-cine-accent/40 text-cine-accent hover:bg-cine-accent hover:text-white transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                          <polygon points="5 3 19 12 5 21 5 3" />
-                        </svg>
-                        <span>Trailer</span>
-                      </button>
-                      <button
-                        onClick={() => setSelectedMovie(movie1)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-display font-600 glass hover:bg-white/10 text-white"
-                      >
-                        Details
-                      </button>
-                      <button
-                        onClick={() => toggleWatchlist(movie1)}
-                        className={`p-1.5 rounded-lg ${
-                          isInWatchlist(movie1.id)
-                            ? 'bg-cine-accent text-white'
-                            : 'glass text-cine-foreground/70 hover:text-white'
-                        }`}
-                        title="Add to Watchlist"
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill={isInWatchlist(movie1.id) ? 'currentColor' : 'none'}
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <DoubleBillFilmCard
+                  movie={movie1}
+                  partLabel="Feature One"
+                  onWatchTrailer={() => openTrailer(movie1)}
+                  onShowDetails={() => setSelectedMovie(movie1)}
+                  inWatchlist={isInWatchlist(movie1.id)}
+                  onToggleWatchlist={() => toggleWatchlist(movie1)}
+                />
               )}
 
-              {/* Center Bridge Icon (1 col) */}
-              <div className="lg:col-span-1 flex flex-col items-center justify-center py-2">
-                <div className="w-12 h-12 rounded-full glass-dark border border-white/20 flex items-center justify-center shadow-xl text-lg font-display font-800 text-cine-accent">
+              <div className="lg:col-span-1 flex flex-col items-center justify-center py-1">
+                <div className="w-10 h-10 rounded-full bg-cine-surface border border-cine-primary/30 flex items-center justify-center font-display font-bold text-cine-primary text-base">
                   +
                 </div>
-                <span className="text-[10px] font-display font-700 uppercase tracking-widest text-cine-muted mt-2 hidden lg:block">
-                  Double Bill
-                </span>
               </div>
 
-              {/* Movie 2 (5 cols) */}
               {movie2 && (
-                <div className="lg:col-span-5 glass-dark rounded-2xl overflow-hidden border border-white/10 flex flex-col sm:flex-row p-4 gap-4 group">
-                  <div className="relative w-full sm:w-36 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0">
-                    <AppImage
-                      src={movie2.poster}
-                      alt={movie2.title}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                      sizes="150px"
-                    />
-                  </div>
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-display font-700 uppercase text-cine-primary tracking-wider">
-                          Part Two
-                        </span>
-                        <span className="text-xs text-cine-gold font-display font-700">
-                          ★ {movie2.rating.toFixed(1)}
-                        </span>
-                      </div>
-                      <h4 className="font-display font-800 text-lg text-white mb-1">
-                        {movie2.title}
-                      </h4>
-                      <p className="text-xs text-cine-muted font-body mb-2">
-                        {movie2.year} • {movie2.runtime} • Dir. {movie2.director}
-                      </p>
-                      <p className="text-xs text-cine-foreground/70 font-body line-clamp-3 leading-relaxed mb-4">
-                        {movie2.synopsis}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t border-white/06">
-                      <button
-                        onClick={() => openTrailer(movie2)}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-display font-600 bg-cine-accent/20 border border-cine-accent/40 text-cine-accent hover:bg-cine-accent hover:text-white transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                          <polygon points="5 3 19 12 5 21 5 3" />
-                        </svg>
-                        <span>Trailer</span>
-                      </button>
-                      <button
-                        onClick={() => setSelectedMovie(movie2)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-display font-600 glass hover:bg-white/10 text-white"
-                      >
-                        Details
-                      </button>
-                      <button
-                        onClick={() => toggleWatchlist(movie2)}
-                        className={`p-1.5 rounded-lg ${
-                          isInWatchlist(movie2.id)
-                            ? 'bg-cine-accent text-white'
-                            : 'glass text-cine-foreground/70 hover:text-white'
-                        }`}
-                        title="Add to Watchlist"
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill={isInWatchlist(movie2.id) ? 'currentColor' : 'none'}
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <DoubleBillFilmCard
+                  movie={movie2}
+                  partLabel="Feature Two"
+                  onWatchTrailer={() => openTrailer(movie2)}
+                  onShowDetails={() => setSelectedMovie(movie2)}
+                  inWatchlist={isInWatchlist(movie2.id)}
+                  onToggleWatchlist={() => toggleWatchlist(movie2)}
+                />
               )}
             </div>
 
-            {/* Why This Pairing Works Footer */}
-            <div className="mt-8 p-4 rounded-2xl glass-dark border border-white/08 max-w-2xl mx-auto text-center">
-              <span className="text-[10px] font-display font-700 uppercase tracking-widest text-cine-accent block mb-1">
-                Thematic Synergy
+            <div className="mt-8 p-4 sm:p-5 rounded-2xl bg-cine-bg/70 border border-white/[0.08] max-w-2xl mx-auto text-center">
+              <span className="text-[10px] font-display font-bold uppercase tracking-[0.2em] text-cine-primary block mb-1">
+                Programming Note
               </span>
               <p className="text-xs sm:text-sm font-body text-cine-foreground/80 leading-relaxed">
                 {currentPair.bridgeReason}
@@ -339,9 +310,7 @@ export default function DoubleFeatureSection() {
         </div>
       </section>
 
-      {selectedMovie && (
-        <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
-      )}
+      {selectedMovie && <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />}
     </>
   );
 }
