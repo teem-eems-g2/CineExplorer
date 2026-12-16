@@ -6,6 +6,7 @@ import {
   getLiveTrending,
   getLiveUpcoming,
   getTmdbApiKey,
+  type PaginatedMoviesResult,
 } from '@/lib/tmdb';
 import { enrichMoviesFromOmdb } from '@/lib/omdb';
 import { allMovies, getCuratedCategoryMovies, type Movie } from '@/data/Movies';
@@ -36,29 +37,49 @@ async function fetchCategoryFromProviders(
   category: DiscoveryCategory,
   region: string,
   timeZone: string,
+  page: number,
   customKey?: string
-): Promise<{ data: Movie[]; source: string }> {
+): Promise<{ data: PaginatedMoviesResult; source: string }> {
   const hasTmdbKey = Boolean(getTmdbApiKey(customKey));
 
   if (hasTmdbKey) {
-    let movies: Movie[] = [];
+    let result: PaginatedMoviesResult;
     if (category === 'now_playing') {
-      movies = await getLiveNowPlaying(customKey, 1, region, timeZone);
+      result = await getLiveNowPlaying(customKey, page, region, timeZone);
     } else if (category === 'trending') {
-      movies = await getLiveTrending(customKey, 'week');
+      result = await getLiveTrending(customKey, 'week', page);
     } else if (category === 'toprated') {
-      movies = await getLiveTopRated(customKey, 1);
+      result = await getLiveTopRated(customKey, page);
     } else {
-      movies = await getLiveUpcoming(customKey, 1, region, timeZone);
+      result = await getLiveUpcoming(customKey, page, region, timeZone);
     }
 
-    if (movies.length > 0) {
-      return { data: movies, source: 'tmdb_live' };
+    if (result.movies.length > 0) {
+      return { data: result, source: 'tmdb_live' };
+    }
+    if (page > 1) {
+      return {
+        data: {
+          movies: [],
+          page,
+          nextPage: page,
+          totalPages: page,
+          totalResults: 0,
+          hasMore: false,
+        },
+        source: 'tmdb_live',
+      };
     }
     throw new Error('TMDB returned zero movies for category');
   }
 
-  // Open live enrichment via OMDb + dynamic date-classified catalog
+  if (page > 1) {
+    return {
+      data: { movies: [], page, nextPage: page, totalPages: 1, totalResults: 0, hasMore: false },
+      source: 'curated_offline',
+    };
+  }
+
   if (category === 'now_playing' || category === 'upcoming') {
     const ttlSec = CATEGORY_REVALIDATE_SECONDS[category];
     const { movies: enriched, liveSynced } = await enrichMoviesFromOmdb(allMovies, ttlSec);
@@ -67,10 +88,18 @@ async function fetchCategoryFromProviders(
       timeZone,
       region,
       newReleaseWindowDays: 365,
+      limit: 24,
     });
     if (classified.length > 0) {
       return {
-        data: classified,
+        data: {
+          movies: classified,
+          page: 1,
+          nextPage: 2,
+          totalPages: 1,
+          totalResults: classified.length,
+          hasMore: false,
+        },
         source: liveSynced ? 'omdb_synced' : 'curated_offline',
       };
     }
@@ -80,8 +109,19 @@ async function fetchCategoryFromProviders(
     now: new Date(),
     timeZone,
     region,
+    limit: 24,
   });
-  return { data: curated, source: 'curated_offline' };
+  return {
+    data: {
+      movies: curated,
+      page: 1,
+      nextPage: 2,
+      totalPages: 1,
+      totalResults: curated.length,
+      hasMore: false,
+    },
+    source: 'curated_offline',
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -89,18 +129,20 @@ export async function GET(request: NextRequest) {
   const category = normalizeCategory(searchParams.get('category'));
   const region = (searchParams.get('region') || 'US').toUpperCase();
   const timeZone = searchParams.get('tz') || 'UTC';
+  const page = Math.max(1, Math.min(parseInt(searchParams.get('page') || '1', 10) || 1, 500));
   const forceRefresh = searchParams.get('refresh') === '1';
   const customKey = request.headers.get('x-tmdb-key') || searchParams.get('key') || undefined;
 
   const ttlSeconds = CATEGORY_REVALIDATE_SECONDS[category];
-  const cacheKey = `${category}::${region}::${timeZone}::${getKeyScope(customKey)}`;
+  const cacheKey = `${category}::${region}::${timeZone}::p${page}::${getKeyScope(customKey)}`;
 
   try {
-    const result = await resolveWithResilientCache<Movie[]>({
+    const result = await resolveWithResilientCache<PaginatedMoviesResult>({
       key: cacheKey,
       ttlMs: ttlSeconds * 1000,
       forceRefresh,
-      fetcher: () => fetchCategoryFromProviders(category, region, timeZone, customKey),
+      fetcher: () => fetchCategoryFromProviders(category, region, timeZone, page, customKey),
+      isValid: (payload) => Boolean(payload && (page > 1 || payload.movies.length > 0)),
     });
 
     const isPublicCacheable = !customKey && !forceRefresh && !result.degraded;
@@ -116,39 +158,56 @@ export async function GET(request: NextRequest) {
         tmdbConfigured: Boolean(getTmdbApiKey(customKey)),
         category,
         region,
+        page: result.data.page,
+        nextPage: result.data.nextPage,
+        totalPages: result.data.totalPages,
+        totalResults: result.data.totalResults,
+        hasMore: result.data.hasMore,
         fetchedAt: new Date(result.fetchedAt).toISOString(),
         expiresAt: new Date(result.expiresAt).toISOString(),
         stale: result.stale,
         degraded: result.degraded,
         cacheState: result.cacheState,
         error: result.error,
-        count: result.data.length,
-        movies: result.data,
+        count: result.data.movies.length,
+        movies: result.data.movies,
       },
       { headers }
     );
-  } catch {
-    const fallbackList = getCuratedCategoryMovies(category, {
-      now: new Date(),
-      timeZone,
-      region,
-    });
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : 'Unable to reach movie provider.';
+    const fallbackList: Movie[] =
+      page === 1
+        ? getCuratedCategoryMovies(category, {
+            now: new Date(),
+            timeZone,
+            region,
+            limit: 24,
+          })
+        : [];
 
+    const status = page > 1 ? 503 : 200;
     return NextResponse.json(
       {
         source: 'curated_offline',
         tmdbConfigured: Boolean(getTmdbApiKey(customKey)),
         category,
         region,
+        page,
+        nextPage: page,
+        totalPages: page,
+        totalResults: fallbackList.length,
+        hasMore: false,
         fetchedAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + 300_000).toISOString(),
         stale: true,
         degraded: true,
         cacheState: 'stale-fallback',
+        error: errorMessage,
         count: fallbackList.length,
         movies: fallbackList,
       },
-      { headers: { 'Cache-Control': 'private, no-store' } }
+      { status, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }
 }

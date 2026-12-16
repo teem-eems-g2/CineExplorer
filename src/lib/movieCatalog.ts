@@ -9,6 +9,8 @@ export interface DiscoveryOptions {
   newReleaseWindowDays?: number;
   minVoteCount?: number;
   preserveProviderOrder?: boolean;
+  enforceWindow?: boolean;
+  strictVoteFloor?: boolean;
   limit?: number;
 }
 
@@ -242,6 +244,28 @@ export function deduplicateMovies(movies: Movie[]): Movie[] {
 }
 
 /**
+ * Append incoming page items onto an existing movie array while eliminating
+ * ID and title+year duplicates and preserving existing card ordering.
+ */
+export function mergeUniqueMovies(existing: Movie[], incoming: Movie[]): Movie[] {
+  const seenIds = new Set<string>();
+  const seenTitleYears = new Set<string>();
+  const merged: Movie[] = [];
+
+  for (const m of [...existing, ...incoming]) {
+    if (!m || !m.title) continue;
+    const idKey = String(m.id);
+    const titleKey = `${m.title.trim().toLowerCase()}::${m.year || ''}`;
+    if (seenIds.has(idKey) || seenTitleYears.has(titleKey)) continue;
+    seenIds.add(idKey);
+    seenTitleYears.add(titleKey);
+    merged.push(m);
+  }
+
+  return merged;
+}
+
+/**
  * Classify and sort any movie pool into `now_playing`, `trending`, `toprated`, or `upcoming`
  * relative to the given date, timezone, and region.
  */
@@ -257,7 +281,9 @@ export function classifyAndSortMovies(
     newReleaseWindowDays = 270,
     minVoteCount = 300,
     preserveProviderOrder = false,
-    limit = 20,
+    enforceWindow = false,
+    strictVoteFloor = false,
+    limit = 24,
   } = options;
 
   const unique = deduplicateMovies(movies);
@@ -308,7 +334,7 @@ export function classifyAndSortMovies(
       });
 
     const inWindow = releasedWithDates.filter((entry) => entry.releaseIso >= windowStartIso);
-    const chosen = inWindow.length >= 6 ? inWindow : releasedWithDates;
+    const chosen = enforceWindow || inWindow.length >= 6 ? inWindow : releasedWithDates;
 
     return chosen.slice(0, limit).map((entry) => ({
       ...entry.movie,
@@ -327,7 +353,7 @@ export function classifyAndSortMovies(
     const qualified = released.filter((m) =>
       m.voteCount !== undefined ? m.voteCount >= minVoteCount : true
     );
-    const pool = qualified.length >= 6 ? qualified : released;
+    const pool = strictVoteFloor || qualified.length >= 6 ? qualified : released;
 
     if (preserveProviderOrder) {
       return pool.slice(0, limit);
@@ -382,8 +408,12 @@ export function getAvailableYears(movies: Movie[], now: Date = new Date()): stri
       years.add(y);
     }
   }
-  const currentYear = String(now.getUTCFullYear());
-  years.add(currentYear);
+  const currentYear = now.getUTCFullYear();
+  years.add(String(currentYear));
+  // Include recent cinema archive years + milestone classics for TMDB Discover queries
+  for (let y = currentYear + 1; y >= Math.max(1980, currentYear - 35); y--) {
+    years.add(String(y));
+  }
   return Array.from(years).sort((a, b) => Number(b) - Number(a));
 }
 

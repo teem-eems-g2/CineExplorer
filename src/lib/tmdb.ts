@@ -2,10 +2,21 @@ import { type Movie, type CastMember } from '@/data/Movies';
 import {
   addDaysToIso,
   classifyAndSortMovies,
+  deduplicateMovies,
   formatIsoReleaseDate,
   getTodayIsoInTimeZone,
+  mergeUniqueMovies,
   parseReleaseDateToIso,
 } from '@/lib/movieCatalog';
+
+export interface PaginatedMoviesResult {
+  movies: Movie[];
+  page: number;
+  nextPage: number;
+  totalPages: number;
+  totalResults: number;
+  hasMore: boolean;
+}
 
 export const TMDB_GENRES: Record<number, string> = {
   28: 'Action',
@@ -187,6 +198,9 @@ export async function fetchFromTmdb(
 
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        throw new Error('TMDB rate limit reached. Please wait a moment and try again.');
+      }
       throw new Error(errorData.status_message || `TMDB API error ${res.status}`);
     }
 
@@ -204,14 +218,15 @@ export async function getLiveNowPlaying(
   page = 1,
   region = 'US',
   timeZone = 'UTC'
-): Promise<Movie[]> {
+): Promise<PaginatedMoviesResult> {
+  const safePage = Math.max(1, Math.min(page, 500));
   const todayIso = getTodayIsoInTimeZone(new Date(), timeZone);
-  const windowStartIso = addDaysToIso(todayIso, -90);
+  const windowStartIso = addDaysToIso(todayIso, -180);
 
-  const nowPlayingParams: Record<string, string> = { page: page.toString() };
+  const nowPlayingParams: Record<string, string> = { page: safePage.toString() };
   const useRegionalWindow = Boolean(region && region !== 'GLOBAL');
   const discoverParams: Record<string, string> = {
-    page: page.toString(),
+    page: safePage.toString(),
     sort_by: useRegionalWindow ? 'release_date.desc' : 'primary_release_date.desc',
     [useRegionalWindow ? 'release_date.lte' : 'primary_release_date.lte']: todayIso,
     [useRegionalWindow ? 'release_date.gte' : 'primary_release_date.gte']: windowStartIso,
@@ -231,49 +246,126 @@ export async function getLiveNowPlaying(
   ]);
 
   const rawItems: any[] = [];
+  let maxPages = 1;
+  let maxResults = 0;
+
   if (nowPlayingRes.status === 'fulfilled' && Array.isArray(nowPlayingRes.value?.results)) {
     rawItems.push(...nowPlayingRes.value.results);
+    maxPages = Math.max(maxPages, Number(nowPlayingRes.value.total_pages) || 1);
+    maxResults = Math.max(maxResults, Number(nowPlayingRes.value.total_results) || 0);
   }
   if (discoverRes.status === 'fulfilled' && Array.isArray(discoverRes.value?.results)) {
     rawItems.push(...discoverRes.value.results);
+    maxPages = Math.max(maxPages, Number(discoverRes.value.total_pages) || 1);
+    maxResults = Math.max(maxResults, Number(discoverRes.value.total_results) || 0);
   }
 
   if (rawItems.length === 0) {
     if (nowPlayingRes.status === 'rejected') throw nowPlayingRes.reason;
-    return [];
+    if (discoverRes.status === 'rejected') throw discoverRes.reason;
+    return {
+      movies: [],
+      page: safePage,
+      nextPage: safePage,
+      totalPages: safePage,
+      totalResults: 0,
+      hasMore: false,
+    };
   }
 
   const mapped = rawItems.map((item) => transformTmdbMovie(item, region));
-  return classifyAndSortMovies(mapped, 'now_playing', {
+  const movies = classifyAndSortMovies(mapped, 'now_playing', {
     now: new Date(),
     timeZone,
     region,
-    newReleaseWindowDays: 120,
+    newReleaseWindowDays: 180,
+    enforceWindow: true,
+    limit: 24,
   });
+
+  const cappedPages = Math.min(maxPages, 500);
+  return {
+    movies,
+    page: safePage,
+    nextPage: safePage + 1,
+    totalPages: cappedPages,
+    totalResults: Math.max(maxResults, movies.length),
+    hasMore: safePage < cappedPages,
+  };
 }
 
 /**
- * Fetch trending movies from TMDB (day/week window).
+ * Fetch trending movies from TMDB (day/week window) with page support.
  */
 export async function getLiveTrending(
   apiKey?: string,
-  timeWindow: 'day' | 'week' = 'week'
-): Promise<Movie[]> {
-  const data = await fetchFromTmdb(`/trending/movie/${timeWindow}`, apiKey, {}, 1800);
+  timeWindow: 'day' | 'week' = 'week',
+  page = 1
+): Promise<PaginatedMoviesResult> {
+  const safePage = Math.max(1, Math.min(page, 500));
+  const data = await fetchFromTmdb(
+    `/trending/movie/${timeWindow}`,
+    apiKey,
+    { page: safePage.toString() },
+    1800
+  );
   const mapped = (data.results || []).map((item: any) => transformTmdbMovie(item));
-  return classifyAndSortMovies(mapped, 'trending', { preserveProviderOrder: true });
+  const movies = classifyAndSortMovies(mapped, 'trending', {
+    preserveProviderOrder: true,
+    limit: 24,
+  });
+  const cappedPages = Math.min(Number(data.total_pages) || 1, 500);
+  return {
+    movies,
+    page: safePage,
+    nextPage: safePage + 1,
+    totalPages: cappedPages,
+    totalResults: Number(data.total_results) || movies.length,
+    hasMore: safePage < cappedPages,
+  };
 }
 
 /**
- * Fetch top rated movies from TMDB using TMDB's vote-weighted `/movie/top_rated` endpoint.
+ * Fetch top rated movies from TMDB, automatically topping up when strict vote confidence
+ * leaves an initial page short of 20 qualifying titles.
  */
-export async function getLiveTopRated(apiKey?: string, page = 1): Promise<Movie[]> {
-  const data = await fetchFromTmdb('/movie/top_rated', apiKey, { page: page.toString() }, 21600);
-  const mapped = (data.results || []).map((item: any) => transformTmdbMovie(item));
-  return classifyAndSortMovies(mapped, 'toprated', {
-    minVoteCount: 1000,
-    preserveProviderOrder: true,
-  });
+export async function getLiveTopRated(apiKey?: string, page = 1): Promise<PaginatedMoviesResult> {
+  let cursor = Math.max(1, Math.min(page, 500));
+  const data = await fetchFromTmdb('/movie/top_rated', apiKey, { page: cursor.toString() }, 21600);
+  const totalPages = Math.min(Number(data.total_pages) || 1, 500);
+  const totalResults = Number(data.total_results) || 0;
+
+  let qualified = classifyAndSortMovies(
+    (data.results || []).map((item: any) => transformTmdbMovie(item)),
+    'toprated',
+    { minVoteCount: 1000, preserveProviderOrder: true, strictVoteFloor: true, limit: 24 }
+  );
+
+  // If high-confidence vote filtering yielded < 20 titles on this page, fold in the next TMDB page once
+  if (qualified.length < 20 && cursor < totalPages) {
+    cursor += 1;
+    const nextData = await fetchFromTmdb(
+      '/movie/top_rated',
+      apiKey,
+      { page: cursor.toString() },
+      21600
+    );
+    const nextQualified = classifyAndSortMovies(
+      (nextData.results || []).map((item: any) => transformTmdbMovie(item)),
+      'toprated',
+      { minVoteCount: 1000, preserveProviderOrder: true, strictVoteFloor: true, limit: 24 }
+    );
+    qualified = mergeUniqueMovies(qualified, nextQualified).slice(0, 24);
+  }
+
+  return {
+    movies: qualified,
+    page: cursor,
+    nextPage: cursor + 1,
+    totalPages,
+    totalResults: Math.max(totalResults, qualified.length),
+    hasMore: cursor < totalPages,
+  };
 }
 
 /**
@@ -284,14 +376,15 @@ export async function getLiveUpcoming(
   page = 1,
   region = 'US',
   timeZone = 'UTC'
-): Promise<Movie[]> {
+): Promise<PaginatedMoviesResult> {
+  const safePage = Math.max(1, Math.min(page, 500));
   const todayIso = getTodayIsoInTimeZone(new Date(), timeZone);
   const tomorrowIso = addDaysToIso(todayIso, 1);
 
-  const upcomingParams: Record<string, string> = { page: page.toString() };
+  const upcomingParams: Record<string, string> = { page: safePage.toString() };
   const useRegionalWindow = Boolean(region && region !== 'GLOBAL');
   const discoverParams: Record<string, string> = {
-    page: page.toString(),
+    page: safePage.toString(),
     sort_by: useRegionalWindow ? 'release_date.asc' : 'primary_release_date.asc',
     [useRegionalWindow ? 'release_date.gte' : 'primary_release_date.gte']: tomorrowIso,
     include_adult: 'false',
@@ -309,44 +402,166 @@ export async function getLiveUpcoming(
   ]);
 
   const rawItems: any[] = [];
+  let maxPages = 1;
+  let maxResults = 0;
+
   if (upcomingRes.status === 'fulfilled' && Array.isArray(upcomingRes.value?.results)) {
     rawItems.push(...upcomingRes.value.results);
+    maxPages = Math.max(maxPages, Number(upcomingRes.value.total_pages) || 1);
+    maxResults = Math.max(maxResults, Number(upcomingRes.value.total_results) || 0);
   }
   if (discoverRes.status === 'fulfilled' && Array.isArray(discoverRes.value?.results)) {
     rawItems.push(...discoverRes.value.results);
+    maxPages = Math.max(maxPages, Number(discoverRes.value.total_pages) || 1);
+    maxResults = Math.max(maxResults, Number(discoverRes.value.total_results) || 0);
   }
 
   if (rawItems.length === 0) {
     if (upcomingRes.status === 'rejected') throw upcomingRes.reason;
-    return [];
+    if (discoverRes.status === 'rejected') throw discoverRes.reason;
+    return {
+      movies: [],
+      page: safePage,
+      nextPage: safePage,
+      totalPages: safePage,
+      totalResults: 0,
+      hasMore: false,
+    };
   }
 
   const mapped = rawItems.map((item) => transformTmdbMovie(item, region));
-  return classifyAndSortMovies(mapped, 'upcoming', {
+  const movies = classifyAndSortMovies(mapped, 'upcoming', {
     now: new Date(),
     timeZone,
     region,
+    limit: 24,
   });
+
+  const cappedPages = Math.min(maxPages, 500);
+  return {
+    movies,
+    page: safePage,
+    nextPage: safePage + 1,
+    totalPages: cappedPages,
+    totalResults: Math.max(maxResults, movies.length),
+    hasMore: safePage < cappedPages,
+  };
+}
+
+const GENRE_NAME_TO_ID: Record<string, string> = Object.fromEntries(
+  Object.entries(TMDB_GENRES).map(([id, name]) => [name.toLowerCase(), id])
+);
+
+export interface DiscoverQueryOptions {
+  genre?: string;
+  year?: string;
+  sort?: 'Popular' | 'Top Rated' | 'Latest';
+  page?: number;
+  region?: string;
+  timeZone?: string;
+  apiKey?: string;
 }
 
 /**
- * Search movies live on TMDB
+ * Query TMDB's wider catalog using `/discover/movie` with genre, release year, sort, region & pagination.
+ */
+export async function getLiveDiscoverMovies(
+  options: DiscoverQueryOptions = {}
+): Promise<PaginatedMoviesResult> {
+  const {
+    genre = 'All',
+    year = '',
+    sort = 'Popular',
+    page = 1,
+    region = 'US',
+    timeZone = 'UTC',
+    apiKey,
+  } = options;
+
+  const safePage = Math.max(1, Math.min(page, 500));
+  const todayIso = getTodayIsoInTimeZone(new Date(), timeZone);
+  const useRegional = Boolean(region && region !== 'GLOBAL');
+
+  let tmdbSort = 'popularity.desc';
+  if (sort === 'Top Rated') tmdbSort = 'vote_average.desc';
+  else if (sort === 'Latest')
+    tmdbSort = useRegional ? 'release_date.desc' : 'primary_release_date.desc';
+
+  const params: Record<string, string> = {
+    page: safePage.toString(),
+    sort_by: tmdbSort,
+    include_adult: 'false',
+    'vote_count.gte': sort === 'Top Rated' ? '500' : sort === 'Latest' ? '15' : '50',
+  };
+
+  if (genre && genre !== 'All') {
+    const genreId = GENRE_NAME_TO_ID[genre.trim().toLowerCase()];
+    if (genreId) params.with_genres = genreId;
+  }
+
+  if (useRegional) {
+    params.region = region;
+  }
+
+  if (year && /^\d{4}$/.test(year)) {
+    if (useRegional) {
+      params['release_date.gte'] = `${year}-01-01`;
+      params['release_date.lte'] = `${year}-12-31`;
+    } else {
+      params.primary_release_year = year;
+    }
+  } else if (sort === 'Latest') {
+    params[useRegional ? 'release_date.lte' : 'primary_release_date.lte'] = todayIso;
+  }
+
+  const data = await fetchFromTmdb('/discover/movie', apiKey, params, 1800);
+  const mapped: Movie[] = (data.results || [])
+    .filter((item: any) => Boolean(item?.poster_path))
+    .map((item: any) => transformTmdbMovie(item, region));
+
+  const movies = deduplicateMovies(mapped);
+  const cappedPages = Math.min(Number(data.total_pages) || 1, 500);
+  return {
+    movies,
+    page: safePage,
+    nextPage: safePage + 1,
+    totalPages: cappedPages,
+    totalResults: Number(data.total_results) || movies.length,
+    hasMore: safePage < cappedPages,
+  };
+}
+
+/**
+ * Search movies live on TMDB with pagination metadata
  */
 export async function searchLiveMovies(
   query: string,
   apiKey?: string,
-  region?: string
-): Promise<Movie[]> {
+  region?: string,
+  page = 1
+): Promise<PaginatedMoviesResult> {
+  const safePage = Math.max(1, Math.min(page, 500));
   const params: Record<string, string> = {
     query,
-    page: '1',
+    page: safePage.toString(),
     include_adult: 'false',
   };
   if (region && region !== 'GLOBAL') {
     params.region = region;
   }
   const data = await fetchFromTmdb('/search/movie', apiKey, params, 900);
-  return (data.results || []).map((item: any) => transformTmdbMovie(item, region));
+  const movies = deduplicateMovies(
+    (data.results || []).map((item: any) => transformTmdbMovie(item, region))
+  );
+  const cappedPages = Math.min(Number(data.total_pages) || 1, 500);
+  return {
+    movies,
+    page: safePage,
+    nextPage: safePage + 1,
+    totalPages: cappedPages,
+    totalResults: Number(data.total_results) || movies.length,
+    hasMore: safePage < cappedPages,
+  };
 }
 
 /**

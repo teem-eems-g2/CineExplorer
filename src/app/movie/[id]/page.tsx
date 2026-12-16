@@ -80,8 +80,8 @@ export default async function MoviePage({ params }: MoviePageProps) {
   let similar = resolved.similar;
   if (similar.length === 0 && isTmdbConfigured()) {
     try {
-      const livePool = await getLiveTrending(undefined, 'week');
-      similar = livePool.filter((m) => String(m.id) !== String(movie.id)).slice(0, 6);
+      const livePool = await getLiveTrending(undefined, 'week', 1);
+      similar = livePool.movies.filter((m) => String(m.id) !== String(movie.id)).slice(0, 6);
     } catch {
       similar = [];
     }
