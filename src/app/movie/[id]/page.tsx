@@ -1,8 +1,14 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { allMovies, featuredMovie, getMovieById, getSimilarMovies } from '@/data/Movies';
-import { getLiveMovieDetails } from '@/lib/tmdb';
+import {
+  allMovies,
+  featuredMovie,
+  getMovieById,
+  getSimilarMovies,
+  type Movie,
+} from '@/data/Movies';
+import { getLiveMovieDetails, getLiveTrending, isTmdbConfigured } from '@/lib/tmdb';
 import { getOmdbMovieDetails } from '@/lib/omdb';
 import MovieDetailClient from './MovieDetailClient';
 
@@ -17,16 +23,22 @@ export async function generateStaticParams() {
   return ids;
 }
 
+async function resolveMovieForPage(id: string): Promise<Movie | undefined> {
+  if (isTmdbConfigured()) {
+    const live = await getLiveMovieDetails(id);
+    if (live) return live;
+  }
+
+  const local = getMovieById(id);
+  if (local) return local;
+
+  const omdb = await getOmdbMovieDetails(id);
+  return omdb || undefined;
+}
+
 export async function generateMetadata({ params }: MoviePageProps): Promise<Metadata> {
   const { id } = await params;
-  let movie = getMovieById(id);
-
-  if (!movie) {
-    movie = (await getLiveMovieDetails(id)) || undefined;
-  }
-  if (!movie) {
-    movie = (await getOmdbMovieDetails(id)) || undefined;
-  }
+  const movie = await resolveMovieForPage(id);
 
   if (!movie) {
     return {
@@ -47,20 +59,28 @@ export async function generateMetadata({ params }: MoviePageProps): Promise<Meta
 
 export default async function MoviePage({ params }: MoviePageProps) {
   const { id } = await params;
-  let movie = getMovieById(id);
-
-  if (!movie) {
-    movie = (await getLiveMovieDetails(id)) || undefined;
-  }
-  if (!movie) {
-    movie = (await getOmdbMovieDetails(id)) || undefined;
-  }
+  const movie = await resolveMovieForPage(id);
 
   if (!movie) {
     notFound();
   }
 
-  const similar = getSimilarMovies(movie.id, 6);
+  let similar = getSimilarMovies(movie.id, 6);
+  if (similar.length === 0 && isTmdbConfigured()) {
+    try {
+      const livePool = await getLiveTrending(undefined, 'week');
+      similar = livePool.filter((m) => String(m.id) !== String(movie.id)).slice(0, 6);
+    } catch {
+      similar = [];
+    }
+  }
+  if (similar.length === 0) {
+    similar = allMovies
+      .filter(
+        (m) => String(m.id) !== String(movie.id) && m.genres.some((g) => movie.genres.includes(g))
+      )
+      .slice(0, 6);
+  }
 
   return <MovieDetailClient movie={movie} similarMovies={similar} />;
 }

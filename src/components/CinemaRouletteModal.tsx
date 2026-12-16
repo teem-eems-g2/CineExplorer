@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import {
   BookmarkIcon,
@@ -14,6 +14,7 @@ import AppImage from '@/components/ui/AppImage';
 import { allMovies, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
 import { cinemaAudio } from '@/lib/cinemaAudio';
+import { deduplicateMovies } from '@/lib/movieCatalog';
 
 interface CinemaRouletteModalProps {
   isOpen: boolean;
@@ -21,20 +22,29 @@ interface CinemaRouletteModalProps {
 }
 
 export default function CinemaRouletteModal({ isOpen, onClose }: CinemaRouletteModalProps) {
-  const { openTrailer, isInWatchlist, toggleWatchlist } = useWatchlist();
+  const { openTrailer, isInWatchlist, toggleWatchlist, categoryFeeds } = useWatchlist();
+  const reelMovies = useMemo(() => {
+    const liveMovies = Object.values(categoryFeeds).flatMap((f) =>
+      f.source !== 'curated_offline' ? f.movies : []
+    );
+    const dedupedLive = deduplicateMovies(liveMovies);
+    return dedupedLive.length >= 8
+      ? dedupedLive
+      : deduplicateMovies([...dedupedLive, ...allMovies]);
+  }, [categoryFeeds]);
   const [isSpinning, setIsSpinning] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      const rand = Math.floor(Math.random() * allMovies.length);
+    if (isOpen && reelMovies.length > 0) {
+      const rand = Math.floor(Math.random() * reelMovies.length);
       setCurrentIndex(rand);
-      setSelectedMovie(allMovies[rand]);
+      setSelectedMovie(reelMovies[rand]);
       setIsSpinning(false);
     }
-  }, [isOpen]);
+  }, [isOpen, reelMovies]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -68,13 +78,13 @@ export default function CinemaRouletteModal({ isOpen, onClose }: CinemaRouletteM
 
     const tick = () => {
       iterations++;
-      currentIdx = (currentIdx + 1) % allMovies.length;
+      currentIdx = (currentIdx + 1) % reelMovies.length;
       setCurrentIndex(currentIdx);
       cinemaAudio.playTick();
 
       if (iterations >= maxIterations) {
         setIsSpinning(false);
-        const winner = allMovies[currentIdx];
+        const winner = reelMovies[currentIdx];
         setSelectedMovie(winner);
         cinemaAudio.playFanfare();
       } else {
@@ -92,7 +102,7 @@ export default function CinemaRouletteModal({ isOpen, onClose }: CinemaRouletteM
 
   if (!isOpen) return null;
 
-  const currentDisplayMovie = allMovies[currentIndex] || allMovies[0];
+  const currentDisplayMovie = reelMovies[currentIndex % reelMovies.length] || allMovies[0];
   const inWatchlist = selectedMovie ? isInWatchlist(selectedMovie.id) : false;
 
   return (

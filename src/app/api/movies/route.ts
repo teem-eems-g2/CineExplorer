@@ -113,6 +113,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         source: result.source,
+        tmdbConfigured: Boolean(getTmdbApiKey(customKey)),
         category,
         region,
         fetchedAt: new Date(result.fetchedAt).toISOString(),
@@ -136,6 +137,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         source: 'curated_offline',
+        tmdbConfigured: Boolean(getTmdbApiKey(customKey)),
         category,
         region,
         fetchedAt: new Date().toISOString(),

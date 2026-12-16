@@ -1,66 +1,83 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { searchLiveMovies } from '@/lib/tmdb';
+import { getTmdbApiKey, searchLiveMovies } from '@/lib/tmdb';
 import { searchMovies } from '@/data/Movies';
 import { searchOmdb } from '@/lib/omdb';
+import { deduplicateMovies } from '@/lib/movieCatalog';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get('q') || '').trim();
+  const region = (searchParams.get('region') || 'US').toUpperCase();
   const customKey = request.headers.get('x-tmdb-key') || searchParams.get('key') || undefined;
 
   if (!query) {
-    return NextResponse.json({ source: 'none', count: 0, movies: [] });
+    return NextResponse.json({
+      source: 'none',
+      tmdbConfigured: Boolean(getTmdbApiKey(customKey)),
+      count: 0,
+      movies: [],
+    });
   }
 
-  // 1. Check local curated movies first for instant matches
-  const localResults = searchMovies(query);
+  const tmdbConfigured = Boolean(getTmdbApiKey(customKey));
 
-  // 2. If user configured TMDB key, query TMDB live
+  // 1. Primary live provider: TMDB global search
+  if (tmdbConfigured) {
+    try {
+      const tmdbResults = deduplicateMovies(await searchLiveMovies(query, customKey, region));
+      if (tmdbResults.length > 0) {
+        return NextResponse.json(
+          {
+            source: 'tmdb_live',
+            tmdbConfigured: true,
+            query,
+            count: tmdbResults.length,
+            movies: tmdbResults,
+          },
+          {
+            headers: customKey
+              ? { 'Cache-Control': 'private, no-store' }
+              : { 'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=1800' },
+          }
+        );
+      }
+    } catch {
+      // Fall through to OMDb when TMDB errors or returns nothing
+    }
+  }
+
+  // 2. Secondary live provider: OMDb global film search
   try {
-    const tmdbResults = await searchLiveMovies(query, customKey);
-    if (tmdbResults && tmdbResults.length > 0) {
-      // Merge unique
-      const titles = new Set(tmdbResults.map((m) => m.title.toLowerCase()));
-      const merged = [
-        ...tmdbResults,
-        ...localResults.filter((m) => !titles.has(m.title.toLowerCase())),
-      ];
-      return NextResponse.json({
-        source: 'tmdb_live',
-        query,
-        count: merged.length,
-        movies: merged,
-      });
+    const omdbResults = deduplicateMovies(await searchOmdb(query));
+    if (omdbResults.length > 0) {
+      return NextResponse.json(
+        {
+          source: 'omdb_global',
+          tmdbConfigured,
+          query,
+          count: omdbResults.length,
+          movies: omdbResults,
+        },
+        {
+          headers: { 'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=1800' },
+        }
+      );
     }
   } catch {
-    // TMDB key not present or network error
+    // Fall through to emergency local catalog
   }
 
-  // 3. Query open global movie database (OMDb) — finds ANY film in cinema history (e.g. "The Odyssey")
-  try {
-    const omdbResults = await searchOmdb(query);
-    if (omdbResults && omdbResults.length > 0) {
-      const titles = new Set(localResults.map((m) => m.title.toLowerCase()));
-      const merged = [
-        ...localResults,
-        ...omdbResults.filter((m) => !titles.has(m.title.toLowerCase())),
-      ];
-      return NextResponse.json({
-        source: 'omdb_global',
-        query,
-        count: merged.length,
-        movies: merged,
-      });
-    }
-  } catch {
-    // Fallback
-  }
-
-  // 4. Return local results if available
-  return NextResponse.json({
-    source: 'curated_offline',
-    query,
-    count: localResults.length,
-    movies: localResults,
-  });
+  // 3. Emergency offline fallback only
+  const fallbackResults = searchMovies(query);
+  return NextResponse.json(
+    {
+      source: 'curated_offline',
+      tmdbConfigured,
+      query,
+      degraded: true,
+      count: fallbackResults.length,
+      movies: fallbackResults,
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
 }

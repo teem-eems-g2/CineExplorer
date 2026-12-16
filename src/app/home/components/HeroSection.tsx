@@ -15,7 +15,7 @@ import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24
 import AppImage from '@/components/ui/AppImage';
 import { searchMovies, type Movie, featuredMovie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
-import { isMovieUpcoming } from '@/lib/movieCatalog';
+import { getBrowserTimeZone, isMovieUpcoming } from '@/lib/movieCatalog';
 import MovieModal from './MovieModal';
 
 interface HeroSlide {
@@ -39,6 +39,7 @@ export default function HeroSection() {
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [results, setResults] = useState<Movie[]>([]);
+  const [searchSource, setSearchSource] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -53,13 +54,33 @@ export default function HeroSection() {
     region,
   } = useWatchlist();
 
-  // Build spotlight slides dynamically from Featured Film + live/date-sorted New Releases
+  // Build spotlight slides dynamically from live provider feeds first, falling back to curated only if offline
   const heroSlides: HeroSlide[] = useMemo(() => {
-    const newReleases = categoryFeeds.now_playing.movies;
-    const upcoming = categoryFeeds.upcoming.movies;
+    const tz = getBrowserTimeZone();
+    const hasLiveTrending = categoryFeeds.trending.source !== 'curated_offline';
+    const hasLiveNowPlaying = categoryFeeds.now_playing.source !== 'curated_offline';
+    const hasLiveUpcoming = categoryFeeds.upcoming.source !== 'curated_offline';
 
-    const candidates: Movie[] = [featuredMovie];
-    for (const m of [...newReleases, ...upcoming]) {
+    const livePool: Movie[] = [
+      ...(hasLiveTrending ? categoryFeeds.trending.movies : []),
+      ...(hasLiveNowPlaying ? categoryFeeds.now_playing.movies : []),
+      ...(hasLiveUpcoming ? categoryFeeds.upcoming.movies : []),
+    ].filter((m) => Boolean(m.backdrop || m.poster));
+
+    const candidates: Movie[] = [];
+    for (const m of livePool) {
+      if (candidates.length >= 3) break;
+      if (!candidates.some((c) => c.id === m.id)) {
+        candidates.push(m);
+      }
+    }
+
+    // Emergency offline fallback only when live providers are unavailable or insufficient
+    for (const m of [
+      featuredMovie,
+      ...categoryFeeds.now_playing.movies,
+      ...categoryFeeds.upcoming.movies,
+    ]) {
       if (candidates.length >= 3) break;
       if (!candidates.some((c) => c.id === m.id)) {
         candidates.push(m);
@@ -67,12 +88,17 @@ export default function HeroSection() {
     }
 
     return candidates.map((movie, idx) => {
-      const upcomingFlag = isMovieUpcoming(movie, new Date(), 'UTC', region);
-      const eyebrow =
-        idx === 0
-          ? `Editor's Spotlight · ${movie.year}`
-          : upcomingFlag
-            ? `Coming Soon · ${movie.releaseDate}`
+      const upcomingFlag = isMovieUpcoming(movie, new Date(), tz, region);
+      const isTrendingLead =
+        idx === 0 &&
+        hasLiveTrending &&
+        categoryFeeds.trending.movies.some((m) => m.id === movie.id);
+      const eyebrow = upcomingFlag
+        ? `Coming Soon · ${movie.releaseDate}`
+        : isTrendingLead
+          ? `Trending Spotlight · ${movie.year}`
+          : idx === 0 && !hasLiveNowPlaying
+            ? `Editor's Spotlight · ${movie.year}`
             : `Now Playing · ${movie.year}`;
 
       return {
@@ -81,7 +107,15 @@ export default function HeroSection() {
         backdrop: movie.backdrop || movie.poster,
       };
     });
-  }, [categoryFeeds.now_playing.movies, categoryFeeds.upcoming.movies, region]);
+  }, [
+    categoryFeeds.trending.movies,
+    categoryFeeds.trending.source,
+    categoryFeeds.now_playing.movies,
+    categoryFeeds.now_playing.source,
+    categoryFeeds.upcoming.movies,
+    categoryFeeds.upcoming.source,
+    region,
+  ]);
 
   useEffect(() => {
     if (
@@ -99,12 +133,11 @@ export default function HeroSection() {
   useEffect(() => {
     if (!query.trim()) {
       setResults([]);
+      setSearchSource(null);
       setIsSearching(false);
       return;
     }
 
-    const local = searchMovies(query);
-    setResults(local);
     setHighlightedIndex(-1);
 
     const controller = new AbortController();
@@ -113,21 +146,23 @@ export default function HeroSection() {
       try {
         const headers: Record<string, string> = {};
         if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
-        const res = await fetch(`/api/movies/search?q=${encodeURIComponent(query)}`, {
+        const params = new URLSearchParams({ q: query, region });
+        const res = await fetch(`/api/movies/search?${params.toString()}`, {
           signal: controller.signal,
           headers,
         });
         if (res.ok) {
           const data = await res.json();
-          if (data.movies && data.movies.length > 0) {
-            setResults(data.movies);
-          } else if (local.length === 0) {
-            setResults([]);
-          }
+          setResults(Array.isArray(data.movies) ? data.movies : []);
+          setSearchSource(data.source || null);
+        } else {
+          throw new Error('Search request failed');
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          setResults(local);
+          const offlineMatches = searchMovies(query);
+          setResults(offlineMatches);
+          setSearchSource('curated_offline');
         }
       } finally {
         setIsSearching(false);
@@ -138,7 +173,7 @@ export default function HeroSection() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, tmdbKey]);
+  }, [query, region, tmdbKey]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -179,7 +214,8 @@ export default function HeroSection() {
       try {
         const headers: Record<string, string> = {};
         if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
-        const res = await fetch(`/api/movies/search?q=${encodeURIComponent(query)}`, { headers });
+        const params = new URLSearchParams({ q: query, region });
+        const res = await fetch(`/api/movies/search?${params.toString()}`, { headers });
         if (res.ok) {
           const data = await res.json();
           if (data.movies && data.movies.length > 0) {
@@ -355,6 +391,16 @@ export default function HeroSection() {
                               {results.length}
                             </strong>{' '}
                             {results.length === 1 ? 'title' : 'titles'}
+                            {searchSource && (
+                              <span className="ml-2 text-[10px] uppercase tracking-wider text-cine-primary/80">
+                                ·{' '}
+                                {searchSource === 'tmdb_live'
+                                  ? 'TMDB Live'
+                                  : searchSource === 'omdb_global'
+                                    ? 'OMDb Live'
+                                    : 'Emergency Fallback'}
+                              </span>
+                            )}
                           </>
                         )}
                       </span>

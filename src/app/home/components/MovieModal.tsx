@@ -20,15 +20,48 @@ interface MovieModalProps {
   onClose: () => void;
 }
 
-export default function MovieModal({ movie, onClose }: MovieModalProps) {
+export default function MovieModal({ movie: initialMovie, onClose }: MovieModalProps) {
+  const [movie, setMovie] = useState<Movie>(initialMovie);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const { isInWatchlist, toggleWatchlist, ratings, rateMovie, showToast } = useWatchlist();
+  const { isInWatchlist, toggleWatchlist, ratings, rateMovie, showToast, region, tmdbKey } =
+    useWatchlist();
   const {
     embedUrl,
     directUrl,
     isLoading: isResolvingTrailer,
   } = useTrailer(movie, isPlayingTrailer);
+
+  useEffect(() => {
+    setMovie(initialMovie);
+    const needsEnrichment =
+      initialMovie.director === 'Feature Film' ||
+      !initialMovie.cast ||
+      initialMovie.cast.length <= 1;
+    if (!needsEnrichment) return;
+
+    let cancelled = false;
+    const headers: Record<string, string> = {};
+    if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
+    fetch(`/api/movies/${initialMovie.id}?region=${encodeURIComponent(region)}`, { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.movie) {
+          setMovie((prev) => ({
+            ...prev,
+            ...data.movie,
+            synopsis: data.movie.synopsis || prev.synopsis,
+          }));
+        }
+      })
+      .catch(() => {
+        // Keep base movie data if detail hydration fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMovie, region, tmdbKey]);
 
   const inWatchlist = isInWatchlist(movie.id);
   const userRating = ratings[movie.id] || 0;

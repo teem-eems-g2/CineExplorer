@@ -16,6 +16,7 @@ import { useWatchlist } from '@/context/WatchlistContext';
 import {
   type DiscoveryCategory,
   formatIsoReleaseDate,
+  getBrowserTimeZone,
   isMovieReleasingToday,
   resolveEffectiveReleaseIso,
 } from '@/lib/movieCatalog';
@@ -71,8 +72,9 @@ function getCardMetaBadge(
   category: DiscoveryCategory,
   region: string
 ): string | undefined {
+  const tz = getBrowserTimeZone();
   if (category === 'now_playing') {
-    if (isMovieReleasingToday(movie, new Date(), 'UTC', region)) {
+    if (isMovieReleasingToday(movie, new Date(), tz, region)) {
       return 'Opens Today';
     }
     const iso = resolveEffectiveReleaseIso(movie, region);

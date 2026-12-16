@@ -38,6 +38,10 @@ export function getTmdbApiKey(overrideKey?: string): string {
   return process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY || '';
 }
 
+export function isTmdbConfigured(overrideKey?: string): boolean {
+  return Boolean(getTmdbApiKey(overrideKey));
+}
+
 function extractRegionalReleases(raw: any): Record<string, string> | undefined {
   const results = raw?.release_dates?.results;
   if (!Array.isArray(results)) return undefined;
@@ -213,18 +217,20 @@ export async function getLiveNowPlaying(
   const windowStartIso = addDaysToIso(todayIso, -90);
 
   const nowPlayingParams: Record<string, string> = { page: page.toString() };
+  const useRegionalWindow = Boolean(region && region !== 'GLOBAL');
   const discoverParams: Record<string, string> = {
     page: page.toString(),
-    sort_by: 'primary_release_date.desc',
-    'primary_release_date.lte': todayIso,
-    'primary_release_date.gte': windowStartIso,
+    sort_by: useRegionalWindow ? 'release_date.desc' : 'primary_release_date.desc',
+    [useRegionalWindow ? 'release_date.lte' : 'primary_release_date.lte']: todayIso,
+    [useRegionalWindow ? 'release_date.gte' : 'primary_release_date.gte']: windowStartIso,
     'vote_count.gte': '5',
     include_adult: 'false',
   };
 
-  if (region && region !== 'GLOBAL') {
+  if (useRegionalWindow) {
     nowPlayingParams.region = region;
     discoverParams.region = region;
+    discoverParams.with_release_type = '2|3';
   }
 
   const [nowPlayingRes, discoverRes] = await Promise.allSettled([
@@ -288,16 +294,18 @@ export async function getLiveUpcoming(
   const tomorrowIso = addDaysToIso(todayIso, 1);
 
   const upcomingParams: Record<string, string> = { page: page.toString() };
+  const useRegionalWindow = Boolean(region && region !== 'GLOBAL');
   const discoverParams: Record<string, string> = {
     page: page.toString(),
-    sort_by: 'primary_release_date.asc',
-    'primary_release_date.gte': tomorrowIso,
+    sort_by: useRegionalWindow ? 'release_date.asc' : 'primary_release_date.asc',
+    [useRegionalWindow ? 'release_date.gte' : 'primary_release_date.gte']: tomorrowIso,
     include_adult: 'false',
   };
 
-  if (region && region !== 'GLOBAL') {
+  if (useRegionalWindow) {
     upcomingParams.region = region;
     discoverParams.region = region;
+    discoverParams.with_release_type = '2|3';
   }
 
   const [upcomingRes, discoverRes] = await Promise.allSettled([
@@ -329,9 +337,21 @@ export async function getLiveUpcoming(
 /**
  * Search movies live on TMDB
  */
-export async function searchLiveMovies(query: string, apiKey?: string): Promise<Movie[]> {
-  const data = await fetchFromTmdb('/search/movie', apiKey, { query, page: '1' }, 1800);
-  return (data.results || []).map((item: any) => transformTmdbMovie(item));
+export async function searchLiveMovies(
+  query: string,
+  apiKey?: string,
+  region?: string
+): Promise<Movie[]> {
+  const params: Record<string, string> = {
+    query,
+    page: '1',
+    include_adult: 'false',
+  };
+  if (region && region !== 'GLOBAL') {
+    params.region = region;
+  }
+  const data = await fetchFromTmdb('/search/movie', apiKey, params, 900);
+  return (data.results || []).map((item: any) => transformTmdbMovie(item, region));
 }
 
 /**

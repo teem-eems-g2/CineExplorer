@@ -1,41 +1,63 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getLiveMovieDetails } from '@/lib/tmdb';
-import { getMovieById } from '@/data/Movies';
+import { getLiveMovieDetails, getTmdbApiKey } from '@/lib/tmdb';
 import { getOmdbMovieDetails } from '@/lib/omdb';
+import { getMovieById } from '@/data/Movies';
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const customKey = request.headers.get('x-tmdb-key') || undefined;
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const { searchParams } = new URL(request.url);
+  const region = (searchParams.get('region') || 'US').toUpperCase();
+  const customKey = request.headers.get('x-tmdb-key') || searchParams.get('key') || undefined;
+  const tmdbConfigured = Boolean(getTmdbApiKey(customKey));
 
-  // 1. Check curated local
-  const localMovie = getMovieById(id);
-  if (localMovie) {
-    return NextResponse.json({ source: 'curated_offline', movie: localMovie });
-  }
-
-  // 2. Try live TMDB if key configured
-  if (id) {
-    try {
-      const liveMovie = await getLiveMovieDetails(id, customKey);
-      if (liveMovie) {
-        return NextResponse.json({ source: 'tmdb_live', movie: liveMovie });
-      }
-    } catch {
-      // Ignore upstream lookup errors and continue fallback chain
+  // 1. Prefer live TMDB full film details when configured
+  if (tmdbConfigured) {
+    const liveMovie = await getLiveMovieDetails(id, customKey, region);
+    if (liveMovie) {
+      return NextResponse.json(
+        {
+          source: 'tmdb_live',
+          tmdbConfigured: true,
+          movie: liveMovie,
+        },
+        {
+          headers: customKey
+            ? { 'Cache-Control': 'private, no-store' }
+            : { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' },
+        }
+      );
     }
   }
 
-  // 3. Try open OMDb details
-  if (id) {
-    try {
-      const omdbMovie = await getOmdbMovieDetails(id);
-      if (omdbMovie) {
-        return NextResponse.json({ source: 'omdb_global', movie: omdbMovie });
-      }
-    } catch {
-      // Ignore upstream lookup errors and continue fallback chain
-    }
+  // 2. Try OMDb details when matching IMDb numeric id or title lookup exists
+  const omdbMovie = await getOmdbMovieDetails(id);
+  if (omdbMovie) {
+    return NextResponse.json(
+      {
+        source: 'omdb_global',
+        tmdbConfigured,
+        movie: omdbMovie,
+      },
+      { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' } }
+    );
   }
 
-  return NextResponse.json({ error: 'Movie not found' }, { status: 404 });
+  // 3. Emergency curated fallback
+  const fallbackMovie = getMovieById(id);
+  if (fallbackMovie) {
+    return NextResponse.json(
+      {
+        source: 'curated_offline',
+        tmdbConfigured,
+        degraded: true,
+        movie: fallbackMovie,
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  }
+
+  return NextResponse.json(
+    { source: 'not_found', tmdbConfigured, movie: null },
+    { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
+  );
 }

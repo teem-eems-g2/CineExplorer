@@ -1,18 +1,78 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { BookmarkIcon, CalendarIcon, PlayIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
 import MovieModal from './MovieModal';
-import { featuredMovie } from '@/data/Movies';
+import { featuredMovie, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
 
 export default function MovieDetailSection() {
   const [showModal, setShowModal] = useState(false);
-  const { isInWatchlist, toggleWatchlist } = useWatchlist();
-  const movie = featuredMovie;
+  const [hydratedMovie, setHydratedMovie] = useState<Movie | null>(null);
+  const { isInWatchlist, toggleWatchlist, categoryFeeds, region, tmdbKey } = useWatchlist();
+
+  const liveCandidate = useMemo(() => {
+    if (
+      categoryFeeds.trending.source !== 'curated_offline' &&
+      categoryFeeds.trending.movies.length > 0
+    ) {
+      return categoryFeeds.trending.movies[0];
+    }
+    if (
+      categoryFeeds.now_playing.source !== 'curated_offline' &&
+      categoryFeeds.now_playing.movies.length > 0
+    ) {
+      return categoryFeeds.now_playing.movies[0];
+    }
+    return null;
+  }, [
+    categoryFeeds.trending.source,
+    categoryFeeds.trending.movies,
+    categoryFeeds.now_playing.source,
+    categoryFeeds.now_playing.movies,
+  ]);
+
+  useEffect(() => {
+    if (!liveCandidate) {
+      setHydratedMovie(null);
+      return;
+    }
+
+    const needsDetails =
+      liveCandidate.director === 'Feature Film' ||
+      !liveCandidate.cast ||
+      liveCandidate.cast.length <= 1;
+
+    if (!needsDetails) {
+      setHydratedMovie(liveCandidate);
+      return;
+    }
+
+    let cancelled = false;
+    const headers: Record<string, string> = {};
+    if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
+
+    fetch(`/api/movies/${liveCandidate.id}?region=${encodeURIComponent(region)}`, { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.movie) {
+          setHydratedMovie(data.movie);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setHydratedMovie(liveCandidate);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [liveCandidate, region, tmdbKey]);
+
+  const movie = hydratedMovie || liveCandidate || featuredMovie;
+  const isLiveSpotlight = Boolean(liveCandidate);
   const inWatchlist = isInWatchlist(movie.id);
 
   return (
@@ -24,7 +84,9 @@ export default function MovieDetailSection() {
       >
         <div className="max-w-7xl mx-auto">
           <div className="mb-10">
-            <p className="section-label mb-2.5">Editor&apos;s Selection</p>
+            <p className="section-label mb-2.5">
+              {isLiveSpotlight ? 'Live Spotlight' : "Editor's Selection"}
+            </p>
             <h2
               id="featured-heading"
               className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight"
@@ -67,9 +129,11 @@ export default function MovieDetailSection() {
                     <div className="inline-flex items-center gap-1.5 bg-cine-gold/10 border border-cine-gold/25 rounded-lg px-3 py-1">
                       <StarIcon className="w-3.5 h-3.5 text-cine-gold" />
                       <span className="font-display font-bold text-cine-gold text-sm tabular-nums">
-                        {movie.rating.toFixed(1)}
+                        {movie.rating > 0 ? movie.rating.toFixed(1) : 'TBA'}
                       </span>
-                      <span className="text-xs text-cine-muted font-body">/ 10</span>
+                      {movie.rating > 0 && (
+                        <span className="text-xs text-cine-muted font-body">/ 10</span>
+                      )}
                     </div>
 
                     <span className="text-xs px-3 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 font-body">

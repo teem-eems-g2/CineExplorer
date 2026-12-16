@@ -369,3 +369,17 @@ export function getAvailableYears(movies: Movie[], now: Date = new Date()): stri
   years.add(currentYear);
   return Array.from(years).sort((a, b) => Number(b) - Number(a));
 }
+
+/**
+ * Safely resolve the client's active IANA timezone with UTC fallback.
+ */
+export function getBrowserTimeZone(): string {
+  try {
+    if (typeof Intl !== 'undefined') {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    }
+  } catch {
+    // Fallback cleanly when Intl timezone lookup is unavailable
+  }
+  return 'UTC';
+}

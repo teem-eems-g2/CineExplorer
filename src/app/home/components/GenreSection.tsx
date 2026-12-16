@@ -6,7 +6,11 @@ import MovieModal from './MovieModal';
 import MoviePosterCard from '@/components/MoviePosterCard';
 import { allMovies, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
-import { getAvailableYears, resolveEffectiveReleaseIso } from '@/lib/movieCatalog';
+import {
+  deduplicateMovies,
+  getAvailableYears,
+  resolveEffectiveReleaseIso,
+} from '@/lib/movieCatalog';
 
 const GENRES = [
   'All',
@@ -27,12 +31,34 @@ export default function GenreSection() {
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
-  const { isInWatchlist, toggleWatchlist, openTrailer, region } = useWatchlist();
+  const { isInWatchlist, toggleWatchlist, openTrailer, region, categoryFeeds } = useWatchlist();
 
-  const availableYears = useMemo(() => getAvailableYears(allMovies), []);
+  const { catalogPool, isLiveCatalog } = useMemo(() => {
+    const liveFeedMovies: Movie[] = [];
+    let tmdbCount = 0;
+    for (const feed of Object.values(categoryFeeds)) {
+      if (feed.source !== 'curated_offline') {
+        liveFeedMovies.push(...feed.movies);
+      }
+      if (feed.source === 'tmdb_live') {
+        tmdbCount++;
+      }
+    }
+
+    const dedupedLive = deduplicateMovies(liveFeedMovies);
+    if (tmdbCount >= 2 || dedupedLive.length >= 24) {
+      return { catalogPool: dedupedLive, isLiveCatalog: true };
+    }
+    return {
+      catalogPool: deduplicateMovies([...dedupedLive, ...allMovies]),
+      isLiveCatalog: dedupedLive.length > 0,
+    };
+  }, [categoryFeeds]);
+
+  const availableYears = useMemo(() => getAvailableYears(catalogPool), [catalogPool]);
 
   const filtered = useMemo(() => {
-    let list = allMovies.filter((m) => {
+    let list = catalogPool.filter((m) => {
       if (activeGenre !== 'All' && !m.genres.includes(activeGenre)) return false;
       const iso = resolveEffectiveReleaseIso(m, region);
       const year = iso ? iso.slice(0, 4) : m.year;
@@ -57,7 +83,7 @@ export default function GenreSection() {
     }
 
     return list;
-  }, [activeGenre, activeFilter, selectedYear, region]);
+  }, [catalogPool, activeGenre, activeFilter, selectedYear, region]);
 
   const displayedMovies = filtered.slice(0, visibleCount);
   const hasMore = visibleCount < filtered.length;
@@ -76,7 +102,9 @@ export default function GenreSection() {
         <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="mb-10">
-            <p className="section-label mb-2.5">Archive Catalog</p>
+            <p className="section-label mb-2.5">
+              {isLiveCatalog ? 'Live Discovery Catalog' : 'Emergency Archive Catalog'}
+            </p>
             <h2
               id="genre-heading"
               className="font-display font-extrabold text-3xl sm:text-4xl lg:text-[42px] text-cine-foreground tracking-tight"
