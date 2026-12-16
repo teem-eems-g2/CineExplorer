@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { ArrowPathIcon, ArrowUpRightIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useWatchlist } from '@/context/WatchlistContext';
 
 export default function TmdbKeyModal() {
@@ -61,7 +62,7 @@ export default function TmdbKeyModal() {
         setTimeout(() => {
           refreshLiveMovies();
           closeTmdbModal();
-        }, 800);
+        }, 700);
       } else {
         setStatusMsg(data.status_message || 'Invalid TMDB API Key. Please verify.');
         showToast('Invalid API Key provided', 'alert');
@@ -75,85 +76,97 @@ export default function TmdbKeyModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop bg-black/80 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tmdb-modal-title"
       onClick={(e) => e.target === e.currentTarget && closeTmdbModal()}
     >
-      <div className="w-full max-w-lg glass-dark rounded-3xl p-6 sm:p-8 border border-white/15 shadow-2xl bg-cine-bg/95">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-white/10">
+      <div className="modal-content w-full max-w-lg rounded-3xl p-6 sm:p-8 border border-white/12 shadow-card-hover bg-cine-bg-secondary">
+        <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
           <div className="flex items-center gap-2.5">
-            <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse" />
-            <h3 id="tmdb-modal-title" className="font-display font-800 text-xl text-cine-foreground">
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${tmdbKey ? 'bg-emerald-400' : 'bg-amber-400'}`}
+            />
+            <h3
+              id="tmdb-modal-title"
+              className="font-display font-bold text-lg text-cine-foreground"
+            >
               Live TMDB Movie Sync
             </h3>
           </div>
 
           <button
+            type="button"
             onClick={closeTmdbModal}
-            className="w-8 h-8 rounded-full glass flex items-center justify-center hover:bg-white/15 transition-colors text-cine-foreground/70"
+            className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center hover:bg-white/15 transition-colors text-cine-foreground/75"
             aria-label="Close"
           >
-            ✕
+            <XMarkIcon className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="py-6 space-y-4">
+        <div className="pt-5 space-y-4">
           <p className="text-sm text-cine-foreground/80 font-body leading-relaxed">
-            Connect directly to <strong>The Movie Database (TMDB)</strong> to automatically stream
-            real-time now-playing theatrical releases, box office trending, and live metadata.
+            Connect directly to <strong className="text-cine-foreground">TMDB</strong> to stream
+            live theatrical releases, box office trends, and full catalog search.
           </p>
 
-          <div className="p-4 rounded-2xl glass border border-white/08 space-y-2">
+          <div className="p-4 rounded-2xl bg-cine-surface/80 border border-white/[0.08] space-y-1.5">
             <div className="flex items-center justify-between text-xs font-body">
-              <span className="text-cine-muted uppercase tracking-wider font-700">Connection Status:</span>
-              <span className={`font-display font-700 ${tmdbKey ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {tmdbKey ? '● Live TMDB Connected' : '○ Standby (Curated Releases Active)'}
+              <span className="text-cine-muted uppercase tracking-wider font-semibold">Status</span>
+              <span
+                className={`font-display font-bold ${
+                  tmdbKey ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                {tmdbKey ? 'Live TMDB Connected' : 'Curated Feed Active'}
               </span>
             </div>
             <p className="text-xs text-cine-muted font-body">
               {tmdbKey
-                ? 'Your app is actively fetching real-time new releases from TMDB.'
-                : 'Enter your free TMDB API key below to unlock continuous live movie stream updates.'}
+                ? 'Actively syncing real-time releases from TMDB.'
+                : 'Enter an optional TMDB v3 API key below to enable live theatrical feeds.'}
             </p>
           </div>
 
-          <form onSubmit={handleTestAndSave} className="space-y-4 pt-2">
+          <form onSubmit={handleTestAndSave} className="space-y-4 pt-1">
             <div>
-              <label htmlFor="tmdbKeyInput" className="block text-xs font-display font-700 text-cine-muted uppercase tracking-wider mb-2">
-                TMDB v3 API Key:
+              <label
+                htmlFor="tmdbKeyInput"
+                className="block text-[11px] font-display font-bold text-cine-muted uppercase tracking-wider mb-2"
+              >
+                TMDB v3 API Key
               </label>
               <input
                 id="tmdbKeyInput"
-                type="text"
+                type="password"
                 value={inputKey}
                 onChange={(e) => setInputKey(e.target.value)}
-                placeholder="e.g. 1a2b3c4d5e6f7g8h9i0..."
-                className="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/15 text-cine-foreground font-mono text-sm focus:border-cine-accent focus:outline-none transition-colors"
+                placeholder="Paste your TMDB v3 API key..."
+                className="w-full px-4 py-3 rounded-xl bg-cine-bg border border-white/12 text-cine-foreground font-mono text-sm focus:border-cine-primary focus:outline-none transition-colors"
               />
             </div>
 
             {statusMsg && (
               <p
                 className={`text-xs font-body ${
-                  statusMsg.startsWith('Success') ? 'text-emerald-400' : 'text-red-400'
+                  statusMsg.startsWith('Success') ? 'text-emerald-400' : 'text-cine-accent'
                 }`}
               >
                 {statusMsg}
               </p>
             )}
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <a
                 href="https://www.themoviedb.org/settings/api"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-cine-accent hover:underline font-body flex items-center gap-1"
+                className="text-xs text-cine-primary hover:underline font-body inline-flex items-center gap-1"
               >
-                Get a free TMDB key →
+                <span>Get a free TMDB key</span>
+                <ArrowUpRightIcon className="w-3 h-3" />
               </a>
 
               <div className="flex items-center gap-2">
@@ -165,7 +178,7 @@ export default function TmdbKeyModal() {
                       setInputKey('');
                       closeTmdbModal();
                     }}
-                    className="px-3.5 py-2 rounded-xl text-xs font-display font-600 text-cine-foreground/50 hover:text-red-400 hover:bg-white/05 transition-colors"
+                    className="px-3.5 py-2 rounded-xl text-xs font-display font-semibold text-cine-muted hover:text-cine-accent hover:bg-white/[0.05] transition-colors"
                   >
                     Disconnect
                   </button>
@@ -174,7 +187,7 @@ export default function TmdbKeyModal() {
                 <button
                   type="submit"
                   disabled={testing}
-                  className="btn-primary px-6 py-2.5 rounded-xl text-xs font-display font-700 disabled:opacity-50"
+                  className="btn-primary px-5 py-2.5 rounded-xl text-xs disabled:opacity-50"
                 >
                   {testing ? 'Testing...' : tmdbKey ? 'Update Key' : 'Connect Key'}
                 </button>
@@ -182,27 +195,16 @@ export default function TmdbKeyModal() {
             </div>
           </form>
 
-          {/* Quick Refresh Button */}
-          <div className="pt-4 border-t border-white/08 flex items-center justify-between">
-            <span className="text-xs text-cine-muted font-body">Have new releases changed?</span>
+          <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-3">
+            <span className="text-xs text-cine-muted font-body">Sync latest catalog feed</span>
             <button
               type="button"
               onClick={refreshLiveMovies}
               disabled={isLiveLoading}
-              className="px-4 py-2 rounded-xl glass text-xs font-display font-600 text-cine-foreground hover:bg-white/10 transition-colors flex items-center gap-1.5"
+              className="btn-ghost px-3.5 py-2 rounded-xl text-xs inline-flex items-center gap-1.5"
             >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                className={isLiveLoading ? 'animate-spin' : ''}
-              >
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-              </svg>
-              <span>{isLiveLoading ? 'Refreshing...' : 'Refresh Releases Now'}</span>
+              <ArrowPathIcon className={`w-3.5 h-3.5 ${isLiveLoading ? 'animate-spin' : ''}`} />
+              <span>{isLiveLoading ? 'Refreshing...' : 'Refresh Now'}</span>
             </button>
           </div>
         </div>

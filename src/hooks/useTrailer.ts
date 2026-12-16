@@ -1,7 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { type Movie, getMovieTrailerId, getMovieDirectTrailerUrl, getMovieEmbedUrl } from '@/data/Movies';
+import {
+  type Movie,
+  getMovieTrailerId,
+  getMovieDirectTrailerUrl,
+  getMovieEmbedUrl,
+} from '@/data/Movies';
 
 export interface UseTrailerResult {
   trailerId: string | null;

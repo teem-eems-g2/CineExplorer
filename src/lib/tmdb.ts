@@ -28,27 +28,21 @@ const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/original';
 
 export function getTmdbApiKey(overrideKey?: string): string {
   if (overrideKey && overrideKey.trim()) return overrideKey.trim();
-  return (
-    process.env.TMDB_API_KEY ||
-    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
-    ''
-  );
+  return process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY || '';
 }
 
 export function transformTmdbMovie(raw: any): Movie {
   const genres: string[] = Array.isArray(raw.genres)
     ? raw.genres.map((g: any) => g.name)
     : Array.isArray(raw.genre_ids)
-    ? raw.genre_ids.map((id: number) => TMDB_GENRES[id] || 'Cinema')
-    : ['Cinema'];
+      ? raw.genre_ids.map((id: number) => TMDB_GENRES[id] || 'Cinema')
+      : ['Cinema'];
 
   const poster = raw.poster_path
     ? `${TMDB_IMAGE_BASE}${raw.poster_path}`
     : 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80';
 
-  const backdrop = raw.backdrop_path
-    ? `${TMDB_BACKDROP_BASE}${raw.backdrop_path}`
-    : poster;
+  const backdrop = raw.backdrop_path ? `${TMDB_BACKDROP_BASE}${raw.backdrop_path}` : poster;
 
   const year = raw.release_date ? raw.release_date.substring(0, 4) : '2025';
 
@@ -116,7 +110,11 @@ export function transformTmdbMovie(raw: any): Movie {
   };
 }
 
-export async function fetchFromTmdb(endpoint: string, apiKey?: string, params: Record<string, string> = {}) {
+export async function fetchFromTmdb(
+  endpoint: string,
+  apiKey?: string,
+  params: Record<string, string> = {}
+) {
   const key = getTmdbApiKey(apiKey);
   if (!key) {
     throw new Error('NO_KEY');
@@ -151,7 +149,10 @@ export async function getLiveNowPlaying(apiKey?: string, page = 1): Promise<Movi
 /**
  * Fetch trending movies from TMDB
  */
-export async function getLiveTrending(apiKey?: string, timeWindow: 'day' | 'week' = 'week'): Promise<Movie[]> {
+export async function getLiveTrending(
+  apiKey?: string,
+  timeWindow: 'day' | 'week' = 'week'
+): Promise<Movie[]> {
   const data = await fetchFromTmdb(`/trending/movie/${timeWindow}`, apiKey);
   return (data.results || []).map(transformTmdbMovie);
 }
@@ -175,7 +176,10 @@ export async function searchLiveMovies(query: string, apiKey?: string): Promise<
 /**
  * Fetch full movie details with cast, trailer video, and recommendations
  */
-export async function getLiveMovieDetails(id: number | string, apiKey?: string): Promise<Movie | null> {
+export async function getLiveMovieDetails(
+  id: number | string,
+  apiKey?: string
+): Promise<Movie | null> {
   try {
     const data = await fetchFromTmdb(`/movie/${id}`, apiKey, {
       append_to_response: 'credits,videos,similar',

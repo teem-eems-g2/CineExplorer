@@ -15,7 +15,9 @@ class CinemaAudioEngine {
   private initContext() {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
@@ -67,12 +69,14 @@ class CinemaAudioEngine {
     const bufferSize = this.ctx.sampleRate * 2;
     const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const output = noiseBuffer.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0;
+    let b0 = 0,
+      b1 = 0,
+      b2 = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
       b0 = 0.99886 * b0 + white * 0.0555179;
       b1 = 0.99332 * b1 + white * 0.0750759;
-      b2 = 0.96900 * b2 + white * 0.1538520;
+      b2 = 0.969 * b2 + white * 0.153852;
       output[i] = (b0 + b1 + b2) * 0.04;
     }
 
@@ -106,7 +110,9 @@ class CinemaAudioEngine {
         try {
           osc.stop();
           osc.disconnect();
-        } catch {}
+        } catch {
+          // Ignore already-stopped audio node
+        }
       });
       this.oscillators = [];
 
@@ -114,7 +120,9 @@ class CinemaAudioEngine {
         try {
           this.noiseNode.stop();
           this.noiseNode.disconnect();
-        } catch {}
+        } catch {
+          // Ignore already-stopped audio node
+        }
         this.noiseNode = null;
       }
       this.isPlaying = false;

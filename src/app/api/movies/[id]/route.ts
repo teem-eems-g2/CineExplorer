@@ -3,10 +3,7 @@ import { getLiveMovieDetails } from '@/lib/tmdb';
 import { getMovieById } from '@/data/Movies';
 import { getOmdbMovieDetails } from '@/lib/omdb';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const customKey = request.headers.get('x-tmdb-key') || undefined;
 
@@ -23,7 +20,9 @@ export async function GET(
       if (liveMovie) {
         return NextResponse.json({ source: 'tmdb_live', movie: liveMovie });
       }
-    } catch {}
+    } catch {
+      // Ignore upstream lookup errors and continue fallback chain
+    }
   }
 
   // 3. Try open OMDb details
@@ -33,7 +32,9 @@ export async function GET(
       if (omdbMovie) {
         return NextResponse.json({ source: 'omdb_global', movie: omdbMovie });
       }
-    } catch {}
+    } catch {
+      // Ignore upstream lookup errors and continue fallback chain
+    }
   }
 
   return NextResponse.json({ error: 'Movie not found' }, { status: 404 });

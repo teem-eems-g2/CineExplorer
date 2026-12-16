@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  getLiveNowPlaying,
-  getLiveTrending,
-  getLiveUpcoming,
-} from '@/lib/tmdb';
+import { getLiveNowPlaying, getLiveTrending, getLiveUpcoming } from '@/lib/tmdb';
 import { trendingMovies, allMovies } from '@/data/Movies';
 
 export async function GET(request: NextRequest) {

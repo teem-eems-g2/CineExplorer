@@ -112,7 +112,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       if (storedKey) {
         setTmdbKey(storedKey);
       }
-    } catch {}
+    } catch {
+      // Ignore storage access errors
+    }
   }, []);
 
   // Fetch live movies on initial load
@@ -120,22 +122,29 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     refreshLiveMovies();
   }, [refreshLiveMovies]);
 
-  const saveTmdbKey = useCallback((key: string) => {
-    const trimmed = key.trim();
-    setTmdbKey(trimmed);
-    try {
-      if (trimmed) {
-        localStorage.setItem(TMDB_KEY_STORAGE, trimmed);
-      } else {
-        localStorage.removeItem(TMDB_KEY_STORAGE);
+  const saveTmdbKey = useCallback(
+    (key: string) => {
+      const trimmed = key.trim();
+      setTmdbKey(trimmed);
+      try {
+        if (trimmed) {
+          localStorage.setItem(TMDB_KEY_STORAGE, trimmed);
+        } else {
+          localStorage.removeItem(TMDB_KEY_STORAGE);
+        }
+      } catch {
+        // Ignore storage access errors
       }
-    } catch {}
-    showToast(trimmed ? 'TMDB API Key connected! Fetching live movies...' : 'TMDB Key removed', 'success');
-  }, [showToast]);
+      showToast(
+        trimmed ? 'TMDB API Key connected! Fetching live movies...' : 'TMDB Key removed',
+        'success'
+      );
+    },
+    [showToast]
+  );
 
   const isInWatchlist = useCallback(
-    (movieId: number | string) =>
-      watchlist.some((m) => String(m.id) === String(movieId)),
+    (movieId: number | string) => watchlist.some((m) => String(m.id) === String(movieId)),
     [watchlist]
   );
 
@@ -153,7 +162,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         }
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-        } catch {}
+        } catch {
+          // Ignore storage access errors
+        }
         return updated;
       });
     },
@@ -167,7 +178,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         const updated = prev.filter((m) => String(m.id) !== String(movieId));
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-        } catch {}
+        } catch {
+          // Ignore storage access errors
+        }
         if (item) {
           showToast(`Removed "${item.title}" from Watchlist`, 'info');
         }
@@ -181,7 +194,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     setWatchlist([]);
     try {
       localStorage.removeItem(STORAGE_KEY);
-    } catch {}
+    } catch {
+      // Ignore storage access errors
+    }
     showToast('Watchlist cleared', 'info');
   }, [showToast]);
 
@@ -191,7 +206,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         const updated = { ...prev, [movieId]: rating };
         try {
           localStorage.setItem(RATINGS_KEY, JSON.stringify(updated));
-        } catch {}
+        } catch {
+          // Ignore storage access errors
+        }
         showToast(`Rated ${rating}/10 ★`, 'success');
         return updated;
       });
