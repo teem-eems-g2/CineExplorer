@@ -412,7 +412,7 @@ export default function HeroSection() {
                         setIsOpen(false);
                         inputRef.current?.focus();
                       }}
-                      className="absolute right-24 sm:right-32 p-1.5 rounded-lg text-cine-muted hover:text-cine-foreground transition-colors"
+                      className="absolute right-24 sm:right-40 p-1.5 rounded-lg text-cine-muted hover:text-cine-foreground transition-colors"
                       aria-label="Clear search"
                     >
                       <XMarkIcon className="w-4 h-4" />

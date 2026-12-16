@@ -504,12 +504,7 @@ export async function getLiveDiscoverMovies(
   }
 
   if (year && /^\d{4}$/.test(year)) {
-    if (useRegional) {
-      params['release_date.gte'] = `${year}-01-01`;
-      params['release_date.lte'] = `${year}-12-31`;
-    } else {
-      params.primary_release_year = year;
-    }
+    params.primary_release_year = year;
   } else if (sort === 'Latest') {
     params[useRegional ? 'release_date.lte' : 'primary_release_date.lte'] = todayIso;
   }
