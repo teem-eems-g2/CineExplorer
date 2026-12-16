@@ -1,12 +1,81 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { type Movie, allMovies, featuredMovie } from '@/data/Movies';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { type Movie, allMovies, featuredMovie, getCuratedCategoryMovies } from '@/data/Movies';
+import { type DiscoveryCategory } from '@/lib/movieCatalog';
 
 interface ToastData {
   id: number;
   message: string;
   type?: 'info' | 'success' | 'alert';
+}
+
+export interface CategoryFeedState {
+  movies: Movie[];
+  source: string;
+  fetchedAt: number | null;
+  isLoading: boolean;
+  isRefreshing: boolean;
+  stale: boolean;
+  degraded: boolean;
+  error: string | null;
+}
+
+const CLIENT_STALE_MS: Record<DiscoveryCategory, number> = {
+  now_playing: 5 * 60 * 1000, // 5 min
+  upcoming: 5 * 60 * 1000, // 5 min
+  trending: 15 * 60 * 1000, // 15 min
+  toprated: 60 * 60 * 1000, // 60 min
+};
+
+const STORAGE_KEY = 'cineexplorer_watchlist_v1';
+const RATINGS_KEY = 'cineexplorer_ratings_v1';
+const TMDB_KEY_STORAGE = 'cineexplorer_tmdb_key_v1';
+const REGION_STORAGE = 'cineexplorer_region_v1';
+
+function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
+  return {
+    now_playing: {
+      movies: getCuratedCategoryMovies('now_playing'),
+      source: 'curated_offline',
+      fetchedAt: null,
+      isLoading: false,
+      isRefreshing: false,
+      stale: true,
+      degraded: false,
+      error: null,
+    },
+    trending: {
+      movies: getCuratedCategoryMovies('trending'),
+      source: 'curated_offline',
+      fetchedAt: null,
+      isLoading: false,
+      isRefreshing: false,
+      stale: true,
+      degraded: false,
+      error: null,
+    },
+    toprated: {
+      movies: getCuratedCategoryMovies('toprated'),
+      source: 'curated_offline',
+      fetchedAt: null,
+      isLoading: false,
+      isRefreshing: false,
+      stale: true,
+      degraded: false,
+      error: null,
+    },
+    upcoming: {
+      movies: getCuratedCategoryMovies('upcoming'),
+      source: 'curated_offline',
+      fetchedAt: null,
+      isLoading: false,
+      isRefreshing: false,
+      stale: true,
+      degraded: false,
+      error: null,
+    },
+  };
 }
 
 interface WatchlistContextType {
@@ -25,7 +94,7 @@ interface WatchlistContextType {
   closeTrailer: () => void;
   toasts: ToastData[];
   showToast: (message: string, type?: 'info' | 'success' | 'alert') => void;
-  // TMDB Live Integration
+  // TMDB & Dynamic Category Discovery
   tmdbKey: string;
   saveTmdbKey: (key: string) => void;
   isTmdbModalOpen: boolean;
@@ -35,6 +104,16 @@ interface WatchlistContextType {
   isRouletteOpen: boolean;
   openRoulette: () => void;
   closeRoulette: () => void;
+  // Category Feeds & Region
+  region: string;
+  setRegion: (nextRegion: string) => void;
+  activeCategory: DiscoveryCategory;
+  setActiveCategory: (category: DiscoveryCategory) => void;
+  categoryFeeds: Record<DiscoveryCategory, CategoryFeedState>;
+  loadCategoryFeed: (
+    category: DiscoveryCategory,
+    options?: { force?: boolean; silent?: boolean }
+  ) => Promise<void>;
   liveNowPlaying: Movie[];
   setLiveNowPlaying: (movies: Movie[]) => void;
   isLiveLoading: boolean;
@@ -42,10 +121,6 @@ interface WatchlistContextType {
 }
 
 const WatchlistContext = createContext<WatchlistContextType | undefined>(undefined);
-
-const STORAGE_KEY = 'cineexplorer_watchlist_v1';
-const RATINGS_KEY = 'cineexplorer_ratings_v1';
-const TMDB_KEY_STORAGE = 'cineexplorer_tmdb_key_v1';
 
 export function WatchlistProvider({ children }: { children: React.ReactNode }) {
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
@@ -56,8 +131,16 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
   const [activeTrailerMovie, setActiveTrailerMovie] = useState<Movie | null>(null);
   const [toasts, setToasts] = useState<ToastData[]>([]);
   const [tmdbKey, setTmdbKey] = useState<string>('');
-  const [liveNowPlaying, setLiveNowPlaying] = useState<Movie[]>([]);
-  const [isLiveLoading, setIsLiveLoading] = useState(false);
+  const [region, setRegionState] = useState<string>('US');
+  const [activeCategory, setActiveCategory] = useState<DiscoveryCategory>('now_playing');
+  const [categoryFeeds, setCategoryFeeds] =
+    useState<Record<DiscoveryCategory, CategoryFeedState>>(createInitialFeeds);
+
+  const feedsRef = useRef(categoryFeeds);
+  feedsRef.current = categoryFeeds;
+
+  const inFlightRequestsRef = useRef<Map<string, Promise<void>>>(new Map());
+  const lastFocusCheckRef = useRef<number>(0);
 
   const showToast = useCallback((message: string, type: 'info' | 'success' | 'alert' = 'info') => {
     const id = Date.now() + Math.random();
@@ -67,60 +150,203 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     }, 3200);
   }, []);
 
-  const refreshLiveMovies = useCallback(async () => {
-    setIsLiveLoading(true);
-    try {
-      const headers: Record<string, string> = {};
-      if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
-      const res = await fetch('/api/movies?category=now_playing', { headers });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.movies && data.movies.length > 0) {
-          setLiveNowPlaying(data.movies);
-          if (data.source === 'tmdb_live') {
-            showToast(`Loaded ${data.movies.length} live new releases from TMDB!`, 'success');
-          }
-        }
-      }
-    } catch {
-      // fallback
-    } finally {
-      setIsLiveLoading(false);
-    }
-  }, [tmdbKey, showToast]);
+  const loadCategoryFeed = useCallback(
+    async (
+      category: DiscoveryCategory,
+      options: { force?: boolean; silent?: boolean; overrideRegion?: string } = {}
+    ) => {
+      const { force = false, silent = false, overrideRegion } = options;
+      const targetRegion = overrideRegion || region;
+      const current = feedsRef.current[category];
+      const age = current.fetchedAt ? Date.now() - current.fetchedAt : Infinity;
 
-  // Hydrate from localStorage once on client
+      if (
+        !force &&
+        !overrideRegion &&
+        current.fetchedAt !== null &&
+        age < CLIENT_STALE_MS[category]
+      ) {
+        return;
+      }
+
+      const requestKey = `${category}::${targetRegion}::${tmdbKey ? 'custom' : 'default'}`;
+      const existingPromise = inFlightRequestsRef.current.get(requestKey);
+      if (existingPromise && !force) {
+        return existingPromise;
+      }
+
+      setCategoryFeeds((prev) => ({
+        ...prev,
+        [category]: {
+          ...prev[category],
+          isLoading: !silent && prev[category].fetchedAt === null,
+          isRefreshing: prev[category].fetchedAt !== null || silent,
+          error: null,
+        },
+      }));
+
+      const promise = (async () => {
+        try {
+          const headers: Record<string, string> = {};
+          if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
+
+          const tz =
+            typeof Intl !== 'undefined'
+              ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+              : 'UTC';
+
+          const params = new URLSearchParams({
+            category,
+            region: targetRegion,
+            tz,
+          });
+          if (force) params.set('refresh', '1');
+
+          const res = await fetch(`/api/movies?${params.toString()}`, {
+            headers,
+            cache: force ? 'no-store' : 'default',
+          });
+
+          if (!res.ok) {
+            throw new Error(`Feed unavailable (${res.status})`);
+          }
+
+          const data = await res.json();
+          if (Array.isArray(data.movies) && data.movies.length > 0) {
+            setCategoryFeeds((prev) => ({
+              ...prev,
+              [category]: {
+                movies: data.movies,
+                source: data.source || 'curated_offline',
+                fetchedAt: Date.now(),
+                isLoading: false,
+                isRefreshing: false,
+                stale: Boolean(data.stale),
+                degraded: Boolean(data.degraded),
+                error: data.degraded
+                  ? data.error || 'Showing cached movies while reconnecting.'
+                  : null,
+              },
+            }));
+
+            if (force && data.source === 'tmdb_live') {
+              showToast(`Synced ${data.movies.length} live titles from TMDB.`, 'success');
+            }
+          } else {
+            // Preserve existing movies if upstream returns empty
+            setCategoryFeeds((prev) => ({
+              ...prev,
+              [category]: {
+                ...prev[category],
+                fetchedAt: prev[category].fetchedAt ?? Date.now(),
+                isLoading: false,
+                isRefreshing: false,
+                degraded: true,
+                error: 'No updated entries returned; preserving existing catalog.',
+              },
+            }));
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Unable to reach movie service.';
+          // Preserve previously loaded movies during temporary network failures
+          setCategoryFeeds((prev) => ({
+            ...prev,
+            [category]: {
+              ...prev[category],
+              isLoading: false,
+              isRefreshing: false,
+              stale: true,
+              degraded: true,
+              error: `${msg} Showing cached selection.`,
+            },
+          }));
+        } finally {
+          inFlightRequestsRef.current.delete(requestKey);
+        }
+      })();
+
+      inFlightRequestsRef.current.set(requestKey, promise);
+      return promise;
+    },
+    [region, tmdbKey, showToast]
+  );
+
+  const refreshLiveMovies = useCallback(async () => {
+    await loadCategoryFeed(activeCategory, { force: true });
+  }, [activeCategory, loadCategoryFeed]);
+
+  // Hydrate persisted state once on client
   useEffect(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          setWatchlist(parsed);
-        }
+        if (Array.isArray(parsed)) setWatchlist(parsed);
       } else {
         const initial = [featuredMovie, allMovies[1]].filter(Boolean);
         setWatchlist(initial);
       }
 
       const storedRatings = localStorage.getItem(RATINGS_KEY);
-      if (storedRatings) {
-        setRatings(JSON.parse(storedRatings));
-      }
+      if (storedRatings) setRatings(JSON.parse(storedRatings));
 
       const storedKey = localStorage.getItem(TMDB_KEY_STORAGE);
-      if (storedKey) {
-        setTmdbKey(storedKey);
-      }
+      if (storedKey) setTmdbKey(storedKey);
+
+      const storedRegion = localStorage.getItem(REGION_STORAGE);
+      if (storedRegion) setRegionState(storedRegion);
     } catch {
       // Ignore storage access errors
     }
   }, []);
 
-  // Fetch live movies on initial load
+  // Load active category whenever category, region, or TMDB key changes
   useEffect(() => {
-    refreshLiveMovies();
-  }, [refreshLiveMovies]);
+    loadCategoryFeed(activeCategory);
+  }, [activeCategory, region, tmdbKey, loadCategoryFeed]);
+
+  // Auto-revalidate stale data when user returns to tab/window
+  useEffect(() => {
+    const handleRevisit = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusCheckRef.current < 10_000) return;
+      lastFocusCheckRef.current = now;
+
+      const activeFeed = feedsRef.current[activeCategory];
+      const age = activeFeed.fetchedAt ? now - activeFeed.fetchedAt : Infinity;
+      if (age >= CLIENT_STALE_MS[activeCategory]) {
+        loadCategoryFeed(activeCategory, { silent: true });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleRevisit);
+    window.addEventListener('focus', handleRevisit);
+    return () => {
+      document.removeEventListener('visibilitychange', handleRevisit);
+      window.removeEventListener('focus', handleRevisit);
+    };
+  }, [activeCategory, loadCategoryFeed]);
+
+  const setRegion = useCallback(
+    (nextRegion: string) => {
+      const normalized = nextRegion.toUpperCase();
+      setRegionState(normalized);
+      try {
+        localStorage.setItem(REGION_STORAGE, normalized);
+      } catch {
+        // Ignore storage errors
+      }
+      setCategoryFeeds((prev) => ({
+        now_playing: { ...prev.now_playing, fetchedAt: null, stale: true },
+        trending: { ...prev.trending, fetchedAt: null, stale: true },
+        toprated: { ...prev.toprated, fetchedAt: null, stale: true },
+        upcoming: { ...prev.upcoming, fetchedAt: null, stale: true },
+      }));
+      loadCategoryFeed(activeCategory, { force: true, overrideRegion: normalized });
+    },
+    [activeCategory, loadCategoryFeed]
+  );
 
   const saveTmdbKey = useCallback(
     (key: string) => {
@@ -135,13 +361,31 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage access errors
       }
+      setCategoryFeeds((prev) => ({
+        now_playing: { ...prev.now_playing, fetchedAt: null, stale: true },
+        trending: { ...prev.trending, fetchedAt: null, stale: true },
+        toprated: { ...prev.toprated, fetchedAt: null, stale: true },
+        upcoming: { ...prev.upcoming, fetchedAt: null, stale: true },
+      }));
       showToast(
-        trimmed ? 'TMDB API Key connected! Fetching live movies...' : 'TMDB Key removed',
+        trimmed ? 'TMDB API Key connected! Syncing live movies...' : 'TMDB Key removed',
         'success'
       );
     },
     [showToast]
   );
+
+  const setLiveNowPlaying = useCallback((movies: Movie[]) => {
+    setCategoryFeeds((prev) => ({
+      ...prev,
+      now_playing: {
+        ...prev.now_playing,
+        movies,
+        fetchedAt: Date.now(),
+        stale: false,
+      },
+    }));
+  }, []);
 
   const isInWatchlist = useCallback(
     (movieId: number | string) => watchlist.some((m) => String(m.id) === String(movieId)),
@@ -254,9 +498,16 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         isRouletteOpen,
         openRoulette,
         closeRoulette,
-        liveNowPlaying,
+        region,
+        setRegion,
+        activeCategory,
+        setActiveCategory,
+        categoryFeeds,
+        loadCategoryFeed,
+        liveNowPlaying: categoryFeeds.now_playing.movies,
         setLiveNowPlaying,
-        isLiveLoading,
+        isLiveLoading:
+          categoryFeeds[activeCategory].isLoading || categoryFeeds[activeCategory].isRefreshing,
         refreshLiveMovies,
       }}
     >
