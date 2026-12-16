@@ -38,12 +38,12 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
-  title: 'CineExplorer — Curated Cinema, Trailers & Discovery',
+  title: {
+    default: 'CineExplorer — Discover Cinema',
+    template: '%s | CineExplorer',
+  },
   description:
     'CineExplorer helps film enthusiasts search, filter, and explore thousands of films with rich posters, ratings, cast details, and official trailers.',
-  icons: {
-    icon: [{ url: '/favicon.ico', type: 'image/x-icon' }],
-  },
 };
 
 export default function RootLayout({

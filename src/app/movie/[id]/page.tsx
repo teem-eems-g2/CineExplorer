@@ -53,15 +53,15 @@ export async function generateMetadata({ params }: MoviePageProps): Promise<Meta
 
   if (!movie) {
     return {
-      title: 'Movie Not Found — CineExplorer',
+      title: 'Movie Not Found',
     };
   }
 
   return {
-    title: `${movie.title} (${movie.year}) — CineExplorer`,
+    title: movie.title,
     description: movie.synopsis,
     openGraph: {
-      title: `${movie.title} (${movie.year})`,
+      title: `${movie.title} | CineExplorer`,
       description: movie.synopsis,
       images: movie.backdrop || movie.poster ? [movie.backdrop || movie.poster] : undefined,
     },
