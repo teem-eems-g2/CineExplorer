@@ -1,7 +1,14 @@
 import { type Movie, type CastMember } from '@/data/Movies';
+import { formatIsoReleaseDate, parseReleaseDateToIso } from '@/lib/movieCatalog';
 
 const OMDB_API_KEY = process.env.OMDB_API_KEY || 'trilogy';
 const OMDB_BASE_URL = 'https://www.omdbapi.com/';
+
+function parseOmdbVotes(raw?: string): number | undefined {
+  if (!raw || raw === 'N/A') return undefined;
+  const cleaned = Number(raw.replace(/,/g, '').trim());
+  return Number.isFinite(cleaned) && cleaned > 0 ? cleaned : undefined;
+}
 
 export async function searchOmdb(query: string): Promise<Movie[]> {
   const q = query.trim();
@@ -25,14 +32,14 @@ export async function searchOmdb(query: string): Promise<Movie[]> {
           id: numId,
           title: item.Title,
           year: item.Year,
-          rating: 7.8,
+          rating: 0,
           genres: [item.Type === 'series' ? 'TV Series' : 'Cinema', 'Drama'],
           poster,
           backdrop: poster,
           synopsis: `Experience "${item.Title}" (${item.Year}). Watch official trailers, ratings, and cast details on CineExplorer.`,
           runtime: 'Feature Film',
           releaseDate: item.Year,
-          director: 'Acclaimed Director',
+          director: 'Feature Film',
           cast: [
             {
               name: 'Leading Cast',
@@ -44,11 +51,11 @@ export async function searchOmdb(query: string): Promise<Movie[]> {
         };
       });
 
-      // If the query is an exact title, try to fetch the first movie's rich plot & director
       if (movies.length > 0 && movies[0].id) {
         try {
           const detailRes = await fetch(
-            `${OMDB_BASE_URL}?i=tt${movies[0].id.toString().padStart(7, '0')}&apikey=${OMDB_API_KEY}`
+            `${OMDB_BASE_URL}?i=tt${movies[0].id.toString().padStart(7, '0')}&apikey=${OMDB_API_KEY}`,
+            { next: { revalidate: 3600 } }
           );
           if (detailRes.ok) {
             const detailData = await detailRes.json();
@@ -61,6 +68,13 @@ export async function searchOmdb(query: string): Promise<Movie[]> {
                 movies[0].runtime = detailData.Runtime;
               if (detailData.imdbRating && detailData.imdbRating !== 'N/A')
                 movies[0].rating = parseFloat(detailData.imdbRating);
+              const votes = parseOmdbVotes(detailData.imdbVotes);
+              if (votes !== undefined) movies[0].voteCount = votes;
+              const iso = parseReleaseDateToIso(detailData.Released);
+              if (iso) {
+                movies[0].releaseDateIso = iso;
+                movies[0].releaseDate = formatIsoReleaseDate(iso, 'long');
+              }
               if (detailData.Genre && detailData.Genre !== 'N/A') {
                 movies[0].genres = detailData.Genre.split(', ').map((g: string) => g.trim());
               }
@@ -124,20 +138,28 @@ export async function getOmdbMovieDetails(idOrImdb: string | number): Promise<Mo
               },
             ];
 
+      const iso = parseReleaseDateToIso(data.Released);
+
       return {
         id: numId,
         title: data.Title,
-        year: data.Year,
-        rating: data.imdbRating && data.imdbRating !== 'N/A' ? parseFloat(data.imdbRating) : 7.5,
+        year: iso ? iso.slice(0, 4) : data.Year,
+        rating: data.imdbRating && data.imdbRating !== 'N/A' ? parseFloat(data.imdbRating) : 0,
+        voteCount: parseOmdbVotes(data.imdbVotes),
         genres,
         poster,
         backdrop: poster,
         synopsis:
           data.Plot && data.Plot !== 'N/A' ? data.Plot : 'No synopsis available for this title.',
         tagline: data.Awards && data.Awards !== 'N/A' ? data.Awards : undefined,
-        runtime: data.Runtime && data.Runtime !== 'N/A' ? data.Runtime : '2h 00m',
-        releaseDate: data.Released && data.Released !== 'N/A' ? data.Released : data.Year,
-        director: data.Director && data.Director !== 'N/A' ? data.Director : 'Various Directors',
+        runtime: data.Runtime && data.Runtime !== 'N/A' ? data.Runtime : 'Feature Film',
+        releaseDate: iso
+          ? formatIsoReleaseDate(iso, 'long')
+          : data.Released && data.Released !== 'N/A'
+            ? data.Released
+            : data.Year,
+        releaseDateIso: iso || undefined,
+        director: data.Director && data.Director !== 'N/A' ? data.Director : 'Feature Film',
         cast,
       };
     }
@@ -146,4 +168,80 @@ export async function getOmdbMovieDetails(idOrImdb: string | number): Promise<Mo
   }
 
   return null;
+}
+
+/**
+ * Refresh recent/upcoming spotlight titles directly from OMDb when TMDB is unavailable.
+ * Updates release dates (including postponed films), ratings, and vote counts cleanly.
+ */
+export async function enrichMoviesFromOmdb(
+  movies: Movie[],
+  revalidateSeconds = 900
+): Promise<{ movies: Movie[]; liveSynced: boolean }> {
+  if (!OMDB_API_KEY) return { movies, liveSynced: false };
+
+  const currentYear = new Date().getUTCFullYear();
+  const candidates = movies.filter((m) => {
+    const y = Number(m.year);
+    return Number.isFinite(y) && y >= currentYear - 1;
+  });
+
+  const targets = candidates.slice(0, 10);
+  if (targets.length === 0) return { movies, liveSynced: false };
+
+  const updates = new Map<number, Partial<Movie>>();
+  let successCount = 0;
+
+  await Promise.allSettled(
+    targets.map(async (movie) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3500);
+      try {
+        const url = `${OMDB_BASE_URL}?t=${encodeURIComponent(movie.title)}&apikey=${OMDB_API_KEY}`;
+        const res = await fetch(url, {
+          signal: controller.signal,
+          next: { revalidate: revalidateSeconds },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.Response !== 'True') return;
+
+        successCount++;
+        const iso = parseReleaseDateToIso(data.Released);
+        const rating =
+          data.imdbRating && data.imdbRating !== 'N/A' ? parseFloat(data.imdbRating) : undefined;
+        const voteCount = parseOmdbVotes(data.imdbVotes);
+
+        const patch: Partial<Movie> = {};
+        if (iso) {
+          patch.releaseDateIso = iso;
+          patch.releaseDate = formatIsoReleaseDate(iso, 'long');
+          patch.year = iso.slice(0, 4);
+        }
+        if (rating !== undefined && !Number.isNaN(rating)) {
+          patch.rating = rating;
+        }
+        if (voteCount !== undefined) {
+          patch.voteCount = voteCount;
+        }
+        if (data.Plot && data.Plot !== 'N/A' && data.Plot.length > movie.synopsis.length) {
+          patch.synopsis = data.Plot;
+        }
+        updates.set(movie.id, patch);
+      } catch {
+        // Gracefully keep curated movie metadata on transient OMDb failure
+      } finally {
+        clearTimeout(timeout);
+      }
+    })
+  );
+
+  if (successCount === 0) {
+    return { movies, liveSynced: false };
+  }
+
+  return {
+    movies: movies.map((m) => (updates.has(m.id) ? { ...m, ...updates.get(m.id) } : m)),
+    liveSynced: true,
+  };
 }
