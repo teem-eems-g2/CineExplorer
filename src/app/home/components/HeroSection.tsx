@@ -40,6 +40,7 @@ export default function HeroSection() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [results, setResults] = useState<Movie[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const {
@@ -104,6 +105,7 @@ export default function HeroSection() {
 
     const local = searchMovies(query);
     setResults(local);
+    setHighlightedIndex(-1);
 
     const controller = new AbortController();
     setIsSearching(true);
@@ -163,7 +165,11 @@ export default function HeroSection() {
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (results.length > 0) {
-      setSelectedMovie(results[0]);
+      const target =
+        highlightedIndex >= 0 && highlightedIndex < Math.min(results.length, 6)
+          ? results[highlightedIndex]
+          : results[0];
+      setSelectedMovie(target);
       setIsOpen(false);
       return;
     }
@@ -282,9 +288,27 @@ export default function HeroSection() {
                     onFocus={() => {
                       if (query.trim()) setIsOpen(true);
                     }}
-                    placeholder="Search title, director, actor, or genre..."
-                    className="search-input w-full pl-11 sm:pl-13 pr-28 sm:pr-40 py-3.5 sm:py-4 rounded-xl text-sm sm:text-base"
+                    onKeyDown={(e) => {
+                      const visibleCount = Math.min(results.length, 6);
+                      if (!isOpen || visibleCount === 0) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setHighlightedIndex((prev) => (prev + 1) % visibleCount);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setHighlightedIndex((prev) => (prev - 1 + visibleCount) % visibleCount);
+                      }
+                    }}
+                    placeholder="Search title, cast, or genre..."
+                    className="search-input w-full pl-11 sm:pl-13 pr-24 sm:pr-40 py-3.5 sm:py-4 rounded-xl text-sm sm:text-base"
+                    role="combobox"
+                    aria-autocomplete="list"
                     aria-label="Search movies, shows, or actors"
+                    aria-expanded={isOpen && query.trim().length > 0}
+                    aria-controls="hero-search-listbox"
+                    aria-activedescendant={
+                      highlightedIndex >= 0 ? `hero-search-opt-${highlightedIndex}` : undefined
+                    }
                   />
 
                   {query && (
@@ -349,13 +373,25 @@ export default function HeroSection() {
                         categories below.
                       </div>
                     ) : (
-                      <div className="max-h-80 overflow-y-auto space-y-1 py-1.5">
-                        {results.slice(0, 6).map((movie) => {
+                      <div
+                        id="hero-search-listbox"
+                        role="listbox"
+                        aria-label="Search results"
+                        className="max-h-80 overflow-y-auto space-y-1 py-1.5"
+                      >
+                        {results.slice(0, 6).map((movie, idx) => {
                           const inWatchlist = isInWatchlist(movie.id);
+                          const isHighlighted = idx === highlightedIndex;
                           return (
                             <div
                               key={movie.id}
-                              className="flex items-center gap-3.5 p-2 rounded-xl hover:bg-white/[0.06] transition-colors group cursor-pointer"
+                              id={`hero-search-opt-${idx}`}
+                              role="option"
+                              aria-selected={isHighlighted}
+                              className={`flex items-center gap-3.5 p-2 rounded-xl transition-colors group cursor-pointer ${
+                                isHighlighted ? 'bg-white/10' : 'hover:bg-white/[0.06]'
+                              }`}
+                              onMouseEnter={() => setHighlightedIndex(idx)}
                               onClick={() => {
                                 setSelectedMovie(movie);
                                 setIsOpen(false);
@@ -444,7 +480,7 @@ export default function HeroSection() {
               </form>
 
               {/* Quick Suggestions & Roulette */}
-              <div className="flex flex-wrap items-center gap-2 mb-10">
+              <div className="flex flex-wrap items-center gap-2 mb-9">
                 <span className="text-xs text-cine-muted font-body mr-0.5">Popular:</span>
                 {SUGGESTIONS.map((s) => (
                   <button
@@ -459,7 +495,7 @@ export default function HeroSection() {
                 <button
                   type="button"
                   onClick={openRoulette}
-                  className="text-xs px-3.5 py-1 rounded-full bg-cine-primary/12 border border-cine-primary/30 hover:border-cine-primary text-cine-primary font-display font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap sm:ml-auto"
+                  className="text-xs px-3.5 py-1 rounded-full bg-cine-primary/12 border border-cine-primary/30 hover:border-cine-primary text-cine-primary font-display font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <SparklesIcon className="w-3.5 h-3.5" />
                   <span>Cinema Roulette</span>
@@ -467,17 +503,19 @@ export default function HeroSection() {
               </div>
 
               {/* Compact Editorial Metrics Bar */}
-              <div className="pt-6 border-t border-white/[0.08] grid grid-cols-3 gap-4 sm:gap-8 max-w-lg">
+              <div className="pt-6 border-t border-white/[0.08] grid grid-cols-3 gap-3 sm:gap-8 max-w-lg">
                 {[
-                  { value: 'Live', label: 'Release Tracking' },
-                  { value: 'TMDB + OMDb', label: 'Dual Data Feeds' },
-                  { value: 'Regional', label: 'Calendar Filtering' },
+                  { value: 'Live', label: 'Release Sync' },
+                  { value: 'Dual API', label: 'TMDB & OMDb' },
+                  { value: 'Regional', label: 'Calendar Dates' },
                 ].map((stat) => (
                   <div key={stat.label}>
-                    <div className="font-display font-bold text-lg sm:text-xl text-cine-foreground tracking-tight">
+                    <div className="font-display font-bold text-base sm:text-xl text-cine-foreground tracking-tight whitespace-nowrap">
                       {stat.value}
                     </div>
-                    <div className="text-xs text-cine-muted font-body mt-0.5">{stat.label}</div>
+                    <div className="text-[11px] sm:text-xs text-cine-muted font-body mt-0.5">
+                      {stat.label}
+                    </div>
                   </div>
                 ))}
               </div>

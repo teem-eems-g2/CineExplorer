@@ -139,10 +139,10 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
                 <div className="absolute inset-0 z-[1] bg-gradient-to-r from-cine-bg/95 via-cine-bg/65 to-transparent pointer-events-none" />
 
                 {/* Editorial Foreground Layout */}
-                <div className="relative z-10 h-full flex flex-col justify-end sm:justify-center p-6 sm:p-10 lg:p-14">
-                  <div className="flex flex-col sm:flex-row sm:items-end gap-6 lg:gap-8 max-w-4xl">
+                <div className="relative z-10 h-full flex flex-col justify-end sm:justify-center p-5 sm:p-10 lg:p-14">
+                  <div className="flex flex-row items-end gap-4 sm:gap-6 lg:gap-8 max-w-4xl">
                     {/* Sharp 2:3 Poster Frame */}
-                    <div className="hidden sm:block relative w-36 md:w-44 aspect-[2/3] rounded-2xl overflow-hidden border border-white/15 shadow-card-hover flex-shrink-0">
+                    <div className="relative w-24 sm:w-36 md:w-44 aspect-[2/3] rounded-xl sm:rounded-2xl overflow-hidden border border-white/15 shadow-card-hover flex-shrink-0">
                       <AppImage
                         src={movie.poster}
                         alt={`${movie.title} poster`}
@@ -262,7 +262,7 @@ export default function MovieDetailClient({ movie, similarMovies }: MovieDetailC
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-0.5 sm:gap-1">
                 {Array.from({ length: 10 }).map((_, i) => {
                   const star = i + 1;
                   const active = (hoverRating || userRating) >= star;
