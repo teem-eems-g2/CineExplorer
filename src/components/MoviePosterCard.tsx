@@ -6,7 +6,7 @@ import { BookmarkIcon, PlayIcon } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
 import { type Movie } from '@/data/Movies';
-import { isMovieUpcoming } from '@/lib/movieCatalog';
+import { getBrowserTimeZone, isMovieUpcoming } from '@/lib/movieCatalog';
 
 interface MoviePosterCardProps {
   movie: Movie;
@@ -37,7 +37,7 @@ export default function MoviePosterCard({
   loading = 'lazy',
   region,
 }: MoviePosterCardProps) {
-  const upcoming = isMovieUpcoming(movie, new Date(), 'UTC', region);
+  const upcoming = isMovieUpcoming(movie, new Date(), getBrowserTimeZone(), region);
   const hasRating = movie.rating > 0;
 
   const cardInner = (

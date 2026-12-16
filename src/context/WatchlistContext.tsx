@@ -39,7 +39,6 @@ const OPEN_TAB_CHECK_INTERVAL_MS = 60 * 1000; // 1 min active-tab freshness & mi
 
 const STORAGE_KEY = 'cineexplorer_watchlist_v1';
 const RATINGS_KEY = 'cineexplorer_ratings_v1';
-const TMDB_KEY_STORAGE = 'cineexplorer_tmdb_key_v1';
 const REGION_STORAGE = 'cineexplorer_region_v1';
 
 function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
@@ -107,12 +106,6 @@ interface WatchlistContextType {
   closeTrailer: () => void;
   toasts: ToastData[];
   showToast: (message: string, type?: 'info' | 'success' | 'alert') => void;
-  // TMDB & Dynamic Category Discovery
-  tmdbKey: string;
-  saveTmdbKey: (key: string) => void;
-  isTmdbModalOpen: boolean;
-  openTmdbModal: () => void;
-  closeTmdbModal: () => void;
   // Cinema Roulette
   isRouletteOpen: boolean;
   openRoulette: () => void;
@@ -139,11 +132,9 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const [isWatchlistOpen, setIsWatchlistOpen] = useState(false);
-  const [isTmdbModalOpen, setIsTmdbModalOpen] = useState(false);
   const [isRouletteOpen, setIsRouletteOpen] = useState(false);
   const [activeTrailerMovie, setActiveTrailerMovie] = useState<Movie | null>(null);
   const [toasts, setToasts] = useState<ToastData[]>([]);
-  const [tmdbKey, setTmdbKey] = useState<string>('');
   const [region, setRegionState] = useState<string>('US');
   const [activeCategory, setActiveCategory] = useState<DiscoveryCategory>('now_playing');
   const [categoryFeeds, setCategoryFeeds] =
@@ -188,7 +179,7 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const requestKey = `${category}::${targetRegion}::${tmdbKey ? 'custom' : 'default'}`;
+      const requestKey = `${category}::${targetRegion}`;
       const existingPromise = inFlightRequestsRef.current.get(requestKey);
       if (existingPromise && !force) {
         return existingPromise;
@@ -206,9 +197,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
 
       const promise = (async () => {
         try {
-          const headers: Record<string, string> = {};
-          if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
-
           const params = new URLSearchParams({
             category,
             region: targetRegion,
@@ -217,7 +205,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
           if (force) params.set('refresh', '1');
 
           const res = await fetch(`/api/movies?${params.toString()}`, {
-            headers,
             cache: force ? 'no-store' : 'default',
           });
 
@@ -291,7 +278,7 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       inFlightRequestsRef.current.set(requestKey, promise);
       return promise;
     },
-    [region, tmdbKey, showToast]
+    [region, showToast]
   );
 
   const refreshLiveMovies = useCallback(async () => {
@@ -313,9 +300,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       const storedRatings = localStorage.getItem(RATINGS_KEY);
       if (storedRatings) setRatings(JSON.parse(storedRatings));
 
-      const storedKey = localStorage.getItem(TMDB_KEY_STORAGE);
-      if (storedKey) setTmdbKey(storedKey);
-
       const storedRegion = localStorage.getItem(REGION_STORAGE);
       if (storedRegion) setRegionState(storedRegion);
     } catch {
@@ -323,7 +307,7 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load active category immediately & quietly hydrate hero/spotlight feeds on mount or region/key change
+  // Load active category immediately & quietly hydrate hero/spotlight feeds on mount or region change
   useEffect(() => {
     loadCategoryFeed(activeCategory);
     const backgroundCats: DiscoveryCategory[] = (
@@ -332,7 +316,7 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
     for (const cat of backgroundCats) {
       loadCategoryFeed(cat, { silent: true });
     }
-  }, [activeCategory, region, tmdbKey, loadCategoryFeed]);
+  }, [activeCategory, region, loadCategoryFeed]);
 
   // Continuous background revalidation & release-date transition ticker while app stays open,
   // complemented by visibilitychange/focus handlers when returning to the tab.
@@ -419,33 +403,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       loadCategoryFeed(activeCategory, { force: true, overrideRegion: normalized });
     },
     [activeCategory, loadCategoryFeed]
-  );
-
-  const saveTmdbKey = useCallback(
-    (key: string) => {
-      const trimmed = key.trim();
-      setTmdbKey(trimmed);
-      try {
-        if (trimmed) {
-          localStorage.setItem(TMDB_KEY_STORAGE, trimmed);
-        } else {
-          localStorage.removeItem(TMDB_KEY_STORAGE);
-        }
-      } catch {
-        // Ignore storage access errors
-      }
-      setCategoryFeeds((prev) => ({
-        now_playing: { ...prev.now_playing, fetchedAt: null, expiresAt: null, stale: true },
-        trending: { ...prev.trending, fetchedAt: null, expiresAt: null, stale: true },
-        toprated: { ...prev.toprated, fetchedAt: null, expiresAt: null, stale: true },
-        upcoming: { ...prev.upcoming, fetchedAt: null, expiresAt: null, stale: true },
-      }));
-      showToast(
-        trimmed ? 'TMDB API Key connected! Syncing live movies...' : 'TMDB Key removed',
-        'success'
-      );
-    },
-    [showToast]
   );
 
   const setLiveNowPlaying = useCallback((movies: Movie[]) => {
@@ -536,9 +493,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
   const openWatchlist = useCallback(() => setIsWatchlistOpen(true), []);
   const closeWatchlist = useCallback(() => setIsWatchlistOpen(false), []);
 
-  const openTmdbModal = useCallback(() => setIsTmdbModalOpen(true), []);
-  const closeTmdbModal = useCallback(() => setIsTmdbModalOpen(false), []);
-
   const openRoulette = useCallback(() => setIsRouletteOpen(true), []);
   const closeRoulette = useCallback(() => setIsRouletteOpen(false), []);
 
@@ -563,11 +517,6 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         closeTrailer,
         toasts,
         showToast,
-        tmdbKey,
-        saveTmdbKey,
-        isTmdbModalOpen,
-        openTmdbModal,
-        closeTmdbModal,
         isRouletteOpen,
         openRoulette,
         closeRoulette,

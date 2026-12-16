@@ -46,15 +46,8 @@ export default function HeroSection() {
   const fetchedSlideIdsRef = useRef<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const {
-    openTrailer,
-    isInWatchlist,
-    toggleWatchlist,
-    tmdbKey,
-    openRoulette,
-    categoryFeeds,
-    region,
-  } = useWatchlist();
+  const { openTrailer, isInWatchlist, toggleWatchlist, openRoulette, categoryFeeds, region } =
+    useWatchlist();
 
   // Build spotlight slides dynamically from live provider feeds first, falling back to curated only if offline
   const heroSlides: HeroSlide[] = useMemo(() => {
@@ -123,9 +116,6 @@ export default function HeroSection() {
 
   // Lazily hydrate only the 3 marquee spotlight slides on demand (cached server-side 6h)
   useEffect(() => {
-    const headers: Record<string, string> = {};
-    if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
-
     for (const slide of heroSlides) {
       const m = slide.movie;
       const key = `${m.id}::${region}`;
@@ -134,8 +124,7 @@ export default function HeroSection() {
 
       fetchedSlideIdsRef.current.add(key);
       fetch(
-        `/api/movies/${m.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(m.title)}`,
-        { headers }
+        `/api/movies/${m.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(m.title)}`
       )
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
@@ -147,7 +136,7 @@ export default function HeroSection() {
           // Keep existing slide summary if detail hydration fails
         });
     }
-  }, [heroSlides, region, tmdbKey]);
+  }, [heroSlides, region]);
 
   useEffect(() => {
     if (
@@ -176,12 +165,9 @@ export default function HeroSection() {
     setIsSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const headers: Record<string, string> = {};
-        if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
         const params = new URLSearchParams({ q: query, region });
         const res = await fetch(`/api/movies/search?${params.toString()}`, {
           signal: controller.signal,
-          headers,
         });
         if (res.ok) {
           const data = await res.json();
@@ -205,7 +191,7 @@ export default function HeroSection() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, region, tmdbKey]);
+  }, [query, region]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -244,10 +230,8 @@ export default function HeroSection() {
     if (query.trim()) {
       setIsSearching(true);
       try {
-        const headers: Record<string, string> = {};
-        if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
         const params = new URLSearchParams({ q: query, region });
-        const res = await fetch(`/api/movies/search?${params.toString()}`, { headers });
+        const res = await fetch(`/api/movies/search?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
           if (data.movies && data.movies.length > 0) {

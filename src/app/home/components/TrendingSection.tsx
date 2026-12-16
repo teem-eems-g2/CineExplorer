@@ -109,8 +109,6 @@ export default function TrendingSection() {
     loadCategoryFeed,
     region,
     setRegion,
-    openTmdbModal,
-    tmdbKey,
   } = useWatchlist();
 
   const currentFeed = categoryFeeds[activeCategory];
@@ -158,22 +156,18 @@ export default function TrendingSection() {
               <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
                 <p className="section-label">{HEADERS[activeCategory].label}</p>
                 <span className="text-white/20">·</span>
-                <button
-                  type="button"
-                  onClick={openTmdbModal}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-body font-medium text-cine-foreground/80 hover:border-cine-primary/40 transition-colors"
-                >
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-body font-medium text-cine-foreground/80">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       currentFeed.degraded
                         ? 'bg-amber-400'
-                        : tmdbKey || currentFeed.source === 'tmdb_live'
+                        : currentFeed.source === 'tmdb_live'
                           ? 'bg-emerald-400'
                           : 'bg-cine-primary'
                     }`}
                   />
                   <span>{formatRelativeSync(currentFeed.fetchedAt, currentFeed.source)}</span>
-                </button>
+                </span>
               </div>
 
               <h2

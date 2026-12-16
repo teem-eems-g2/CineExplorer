@@ -26,8 +26,7 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
   const [isHydratingDetails, setIsHydratingDetails] = useState(false);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const { isInWatchlist, toggleWatchlist, ratings, rateMovie, showToast, region, tmdbKey } =
-    useWatchlist();
+  const { isInWatchlist, toggleWatchlist, ratings, rateMovie, showToast, region } = useWatchlist();
   const {
     embedUrl,
     directUrl,
@@ -46,11 +45,8 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
 
     let cancelled = false;
     setIsHydratingDetails(true);
-    const headers: Record<string, string> = {};
-    if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
     fetch(
-      `/api/movies/${initialMovie.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(initialMovie.title)}`,
-      { headers }
+      `/api/movies/${initialMovie.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(initialMovie.title)}`
     )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -72,7 +68,7 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
     return () => {
       cancelled = true;
     };
-  }, [initialMovie, region, tmdbKey]);
+  }, [initialMovie, region]);
 
   const inWatchlist = isInWatchlist(movie.id);
   const userRating = ratings[movie.id] || 0;

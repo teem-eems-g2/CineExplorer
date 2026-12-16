@@ -23,18 +23,7 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
-  const {
-    watchlist,
-    openWatchlist,
-    tmdbKey,
-    openTmdbModal,
-    openRoulette,
-    categoryFeeds,
-    activeCategory,
-  } = useWatchlist();
-  const activeFeed = categoryFeeds[activeCategory];
-  const isTmdbActive =
-    Boolean(tmdbKey) || Boolean(activeFeed?.tmdbConfigured) || activeFeed?.source === 'tmdb_live';
+  const { watchlist, openWatchlist, openRoulette } = useWatchlist();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 32);
@@ -155,20 +144,6 @@ export default function Header() {
 
           <button
             type="button"
-            onClick={openTmdbModal}
-            className="h-9 px-3 rounded-lg text-xs font-display font-semibold whitespace-nowrap bg-white/[0.04] border border-white/10 text-cine-foreground/80 hover:text-cine-foreground hover:border-white/20 transition-colors flex items-center gap-2"
-            title="Configure TMDB Live Movie Stream"
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                isTmdbActive ? 'bg-emerald-400' : 'bg-amber-400'
-              }`}
-            />
-            <span>{isTmdbActive ? 'TMDB Live' : 'Live Sync'}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={openRoulette}
             className="h-9 px-3 rounded-lg text-xs font-display font-semibold whitespace-nowrap bg-white/[0.04] border border-white/10 text-cine-foreground/80 hover:text-cine-primary hover:border-cine-primary/35 transition-colors flex items-center gap-1.5"
             title="Spin Cinema Roulette"
@@ -199,18 +174,6 @@ export default function Header() {
 
         {/* Mobile Actions */}
         <div className="flex md:hidden items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={openTmdbModal}
-            className="w-9 h-9 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center"
-            title="Live Sync"
-            aria-label="Configure Live TMDB Sync"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${tmdbKey ? 'bg-emerald-400' : 'bg-amber-400'}`}
-            />
-          </button>
-
           <button
             type="button"
             onClick={openWatchlist}
@@ -268,20 +231,6 @@ export default function Header() {
                 <span>Cinema Roulette</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                openTmdbModal();
-              }}
-              className="w-full h-10 px-4 rounded-lg bg-white/[0.04] border border-white/10 text-xs font-display font-semibold text-cine-foreground/85 flex items-center justify-center gap-2"
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${tmdbKey ? 'bg-emerald-400' : 'bg-amber-400'}`}
-              />
-              <span>{tmdbKey ? 'TMDB Live Connected' : 'Configure Live TMDB Sync'}</span>
-            </button>
           </div>
         </div>
       )}

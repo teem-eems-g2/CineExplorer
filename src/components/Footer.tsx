@@ -123,12 +123,24 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Bottom row */}
-        <div className="mt-12 pt-6 border-t border-white/[0.08] flex flex-col sm:flex-row justify-between items-center gap-4">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1 text-xs text-cine-muted font-body">
-            <span>© 2026 CineExplorer. Crafted by Solomon Fentaw.</span>
-            <span className="hidden sm:inline text-white/20">·</span>
-            <span>Film metadata powered by TMDB &amp; OMDb.</span>
+        {/* Bottom row & TMDB Attribution */}
+        <div className="mt-12 pt-6 border-t border-white/[0.08] flex flex-col md:flex-row justify-between items-center gap-5">
+          <div className="space-y-2 text-center md:text-left">
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-1 text-xs text-cine-muted font-body">
+              <span>© 2026 CineExplorer. Crafted by Solomon Fentaw.</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 text-[11px] text-cine-muted/85 font-body">
+              <a
+                href="https://www.themoviedb.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="The Movie Database (TMDB)"
+                className="inline-flex items-center px-2 py-0.5 rounded bg-[#032541] border border-[#01B4E4]/40 text-[#90CEA1] font-display font-extrabold text-[10px] tracking-[0.14em] hover:border-[#01B4E4] transition-colors"
+              >
+                TMDB
+              </a>
+              <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5">

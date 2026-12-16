@@ -13,7 +13,7 @@ import { useWatchlist } from '@/context/WatchlistContext';
 export default function MovieDetailSection() {
   const [showModal, setShowModal] = useState(false);
   const [hydratedMovie, setHydratedMovie] = useState<Movie | null>(null);
-  const { isInWatchlist, toggleWatchlist, categoryFeeds, region, tmdbKey } = useWatchlist();
+  const { isInWatchlist, toggleWatchlist, categoryFeeds, region } = useWatchlist();
 
   const liveCandidate = useMemo(() => {
     // Prefer a distinct standout film so Hero Slide 1 & Featured Film don't repeat identically back-to-back
@@ -58,12 +58,9 @@ export default function MovieDetailSection() {
     }
 
     let cancelled = false;
-    const headers: Record<string, string> = {};
-    if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
 
     fetch(
-      `/api/movies/${liveCandidate.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(liveCandidate.title)}`,
-      { headers }
+      `/api/movies/${liveCandidate.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(liveCandidate.title)}`
     )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -78,7 +75,7 @@ export default function MovieDetailSection() {
     return () => {
       cancelled = true;
     };
-  }, [liveCandidate, region, tmdbKey]);
+  }, [liveCandidate, region]);
 
   const movie = hydratedMovie || liveCandidate || featuredMovie;
   const isLiveSpotlight = Boolean(liveCandidate);

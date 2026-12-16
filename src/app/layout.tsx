@@ -5,7 +5,6 @@ import '../styles/tailwind.css';
 import { WatchlistProvider } from '@/context/WatchlistContext';
 import WatchlistDrawer from '@/components/WatchlistDrawer';
 import TrailerModal from '@/components/TrailerModal';
-import TmdbKeyModal from '@/components/TmdbKeyModal';
 import CinemaRouletteMount from '@/components/CinemaRouletteMount';
 import Toast from '@/components/Toast';
 
@@ -68,7 +67,6 @@ export default function RootLayout({
           {children}
           <WatchlistDrawer />
           <TrailerModal />
-          <TmdbKeyModal />
           <CinemaRouletteMount />
           <Toast />
         </WatchlistProvider>
