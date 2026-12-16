@@ -268,7 +268,7 @@ export default function HeroSection() {
   return (
     <>
       <section
-        className="relative min-h-[780px] lg:min-h-[840px] flex flex-col justify-center overflow-hidden bg-cine-bg pt-24 pb-14"
+        className="relative flex flex-col justify-center overflow-hidden bg-cine-bg pt-28 pb-10 sm:pt-32 sm:pb-12 lg:pt-36 lg:pb-14"
         aria-label="Hero section"
       >
         {/* Cinematic Ambient Backdrop */}
@@ -283,7 +283,7 @@ export default function HeroSection() {
             sizes="100vw"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-cine-bg via-cine-bg/90 to-cine-bg/55" />
-          <div className="absolute inset-0 bg-gradient-to-t from-cine-bg via-transparent to-cine-bg/80" />
+          <div className="absolute inset-0 bg-gradient-to-t from-cine-bg via-cine-bg/30 to-cine-bg/80" />
           <div
             className="absolute inset-0 opacity-60"
             style={{
@@ -542,7 +542,7 @@ export default function HeroSection() {
               </form>
 
               {/* Quick Suggestions & Roulette */}
-              <div className="flex flex-wrap items-center gap-2 mb-9">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-cine-muted font-body mr-0.5">Popular:</span>
                 {SUGGESTIONS.map((s) => (
                   <button
@@ -562,24 +562,6 @@ export default function HeroSection() {
                   <SparklesIcon className="w-3.5 h-3.5" />
                   <span>Cinema Roulette</span>
                 </button>
-              </div>
-
-              {/* Compact Editorial Metrics Bar */}
-              <div className="pt-6 border-t border-white/[0.08] grid grid-cols-3 gap-3 sm:gap-8 max-w-lg">
-                {[
-                  { value: 'Live', label: 'Release Sync' },
-                  { value: 'Dual API', label: 'TMDB & OMDb' },
-                  { value: 'Regional', label: 'Calendar Dates' },
-                ].map((stat) => (
-                  <div key={stat.label}>
-                    <div className="font-display font-bold text-base sm:text-xl text-cine-foreground tracking-tight whitespace-nowrap">
-                      {stat.value}
-                    </div>
-                    <div className="text-[11px] sm:text-xs text-cine-muted font-body mt-0.5">
-                      {stat.label}
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
 

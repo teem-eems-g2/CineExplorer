@@ -146,7 +146,7 @@ export default function TrendingSection() {
     <>
       <section
         id="trending"
-        className="py-20 sm:py-24 px-4 sm:px-6 lg:px-12 bg-cine-bg reveal-hidden"
+        className="pt-10 pb-20 sm:pt-12 sm:pb-24 px-4 sm:px-6 lg:px-12 bg-cine-bg border-t border-white/[0.06]"
         aria-labelledby="trending-heading"
       >
         <div className="max-w-7xl mx-auto">
