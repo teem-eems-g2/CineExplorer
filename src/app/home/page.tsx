@@ -12,17 +12,19 @@ import ScrollAnimationProvider from './components/ScrollAnimationProvider';
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-cine-bg overflow-x-hidden">
+    <div className="min-h-screen bg-cine-bg overflow-x-hidden flex flex-col">
       <ScrollAnimationProvider />
       <Header />
-      <HeroSection />
-      <TrendingSection />
-      <MoodMatcherSection />
-      <DoubleFeatureSection />
-      <MovieDetailSection />
-      <GenreSection />
-      <StatsSection />
+      <main id="main-content" className="flex-1">
+        <HeroSection />
+        <TrendingSection />
+        <MoodMatcherSection />
+        <DoubleFeatureSection />
+        <MovieDetailSection />
+        <GenreSection />
+        <StatsSection />
+      </main>
       <Footer />
-    </main>
+    </div>
   );
 }

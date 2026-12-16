@@ -845,8 +845,8 @@ export const trendingMovies: Record<'now_playing' | 'trending' | 'toprated' | 'u
       year: '2026',
       rating: 8.5,
       genres: ['Crime', 'Drama', 'Mystery'],
-      poster: 'https://m.media-amazon.com/images/M/MV5BMTU2NzhiYWUtYThlZi00OWIyLTk3YWEtZjY3NmJjOTZiZDAyXkEyXkFqcGc@._V1_SX300.jpg',
-      backdrop: 'https://m.media-amazon.com/images/M/MV5BMTU2NzhiYWUtYThlZi00OWIyLTk3YWEtZjY3NmJjOTZiZDAyXkEyXkFqcGc@._V1_SX300.jpg',
+      poster: 'https://m.media-amazon.com/images/M/MV5BMmU5NGJlMzAtMGNmOC00YjJjLTgyMzUtNjAyYmE4Njg5YWMyXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      backdrop: 'https://m.media-amazon.com/images/M/MV5BMmU5NGJlMzAtMGNmOC00YjJjLTgyMzUtNjAyYmE4Njg5YWMyXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
       synopsis:
         'Bruce Wayne ventures deeper into the criminal underworld of Gotham City as power vacuums emerge and corruption festers in the wake of the citywide catastrophe.',
       tagline: 'The shadows grow longer.',
@@ -983,9 +983,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 7.4,
     genres: ['Action', 'Drama', 'Adventure'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BNDIzNDU0YzEtYzE5Ni00ZjlkLTk5ZjgtODNjZmRhZTU5Y2Y3XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BMWYzZTM5ZGQtOGE5My00NmM2LWFlMDEtMGNjYjdmOWM1MzA1XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BNDIzNDU0YzEtYzE5Ni00ZjlkLTk5ZjgtODNjZmRhZTU5Y2Y3XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BMWYzZTM5ZGQtOGE5My00NmM2LWFlMDEtMGNjYjdmOWM1MzA1XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     synopsis:
       'Years after witnessing the death of the revered hero Maximus at the hands of the corrupt Emperor Commodus, Lucius must enter the Colosseum to fight for the future of Rome.',
     tagline: 'What we do in life echoes in eternity.',
@@ -1021,9 +1021,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 7.9,
     genres: ['Action', 'Comedy', 'Sci-Fi'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BNzRiMjg0MzUtNTQ1Eg00Y2Q5LWEwM2MtMzUwZDU5NmVjN2NkXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BZTk5ODY0MmQtMzA3Ni00NGY1LThiYzItZThiNjFiNDM4MTM3XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BNzRiMjg0MzUtNTQ1Eg00Y2Q5LWEwM2MtMzUwZDU5NmVjN2NkXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BZTk5ODY0MmQtMzA3Ni00NGY1LThiYzItZThiNjFiNDM4MTM3XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     synopsis:
       'Wolverine is recovering from his injuries when he crosses paths with the loudmouth Deadpool. They team up to defeat a common enemy and save the multiverse.',
     tagline: 'Everyone deserves a happy ending.',
@@ -1059,9 +1059,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 7.3,
     genres: ['Horror', 'Sci-Fi', 'Thriller'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BMDU2ZmM2OTYtNzIxYy00NjM5LTliNGQtN2IxNzQzOWQ3ZGQxXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BMDU0NjcwOGQtNjNjOS00NzQ3LWIwM2YtYWVmODZjMzQzN2ExXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BMDU2ZmM2OTYtNzIxYy00NjM5LTliNGQtN2IxNzQzOWQ3ZGQxXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BMDU0NjcwOGQtNjNjOS00NzQ3LWIwM2YtYWVmODZjMzQzN2ExXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     synopsis:
       'While scavenging the deep ends of a derelict space station, a group of young space colonizers come face to face with the most terrifying life form in the universe.',
     tagline: 'In space no one can hear you scream.',
@@ -1135,9 +1135,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 7.8,
     genres: ['Fantasy', 'Musical', 'Romance'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BNjY5MWYyYzctMzcwNC00MWQ5LWEzYjktOTJkYmZlZDRjYmI5XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BOWMwYjYzYmMtMWQ2Ni00NWUwLTg2MzAtYzkzMDBiZDIwOTMwXkEyXkFqcGc@._V1_QL75_UX380_CR0,20,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BNjY5MWYyYzctMzcwNC00MWQ5LWEzYjktOTJkYmZlZDRjYmI5XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BOWMwYjYzYmMtMWQ2Ni00NWUwLTg2MzAtYzkzMDBiZDIwOTMwXkEyXkFqcGc@._V1_QL75_UX380_CR0,20,380,562_.jpg',
     synopsis:
       'Elphaba, an ostracized green-skinned girl in the Land of Oz, forms an unlikely friendship with Glinda the popular blonde, before their paths diverge into legend.',
     tagline: 'Everyone deserves the chance to fly.',
@@ -1173,9 +1173,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 7.3,
     genres: ['Comedy', 'Fantasy', 'Horror'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BMjA5OTg2NTQxNF5BMl5BanBnXkFtZTcwMjg4NDU4Mw@@._V1_QL75_UX380_CR0,4,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BNTQ4Y2MzY2MtYzQyMS00ZTQ3LWIzZGQtNjVjYzgwYzA1MDkzXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BMjA5OTg2NTQxNF5BMl5BanBnXkFtZTcwMjg4NDU4Mw@@._V1_QL75_UX380_CR0,4,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BNTQ4Y2MzY2MtYzQyMS00ZTQ3LWIzZGQtNjVjYzgwYzA1MDkzXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     synopsis:
       'After a family tragedy, three generations of the Deetz family return home to Winter River, where Lydia\'s teenage daughter accidentally opens the portal to the Afterlife.',
     tagline: 'The juice is loose.',
@@ -1211,9 +1211,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 7.1,
     genres: ['Action', 'Adventure', 'Thriller'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BODlhNmU4Y2EtYTE5Ny00OTExLThkODMtZTIwYjFlYTI2ZGU3XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BNjM4MWEwMTEtNTcwYi00ZDI4LWEwMzUtNDMzODBhZmI5MWE1XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BODlhNmU4Y2EtYTE5Ny00OTExLThkODMtZTIwYjFlYTI2ZGU3XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BNjM4MWEwMTEtNTcwYi00ZDI4LWEwMzUtNDMzODBhZmI5MWE1XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     synopsis:
       'An adrenaline-fueled, thrill-seeking storm chaser and a meteorologist team up to test a groundbreaking weather-alert system amid unprecedented tornado convergence.',
     tagline: 'Chase the storm.',
@@ -1249,9 +1249,9 @@ export const blockbusterMovies: Movie[] = [
     rating: 6.9,
     genres: ['Horror', 'Sci-Fi', 'Drama'],
     poster:
-      'https://m.media-amazon.com/images/M/MV5BNTI4YjkyOGQtNGZlYS00M2E4LTg5YTMtYmU5MzQ1M2YyYjcyXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BMDdjZTljZWMtMDIwNi00MTA5LTkxZmItNmY0NDA3ZDM0N2M2XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     backdrop:
-      'https://m.media-amazon.com/images/M/MV5BNTI4YjkyOGQtNGZlYS00M2E4LTg5YTMtYmU5MzQ1M2YyYjcyXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
+      'https://m.media-amazon.com/images/M/MV5BMDdjZTljZWMtMDIwNi00MTA5LTkxZmItNmY0NDA3ZDM0N2M2XkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg',
     synopsis:
       'A young woman named Sam must navigate the chaotic first minutes of the alien invasion in New York City with her service cat Frodo as sonic monsters tear the world apart.',
     tagline: 'Hear how it all began.',
