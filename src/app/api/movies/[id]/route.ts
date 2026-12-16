@@ -7,8 +7,27 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const { id } = await context.params;
   const { searchParams } = new URL(request.url);
   const region = (searchParams.get('region') || 'US').toUpperCase();
+  const requestedTitle = (searchParams.get('title') || '').trim().toLowerCase();
   const customKey = request.headers.get('x-tmdb-key') || searchParams.get('key') || undefined;
   const tmdbConfigured = Boolean(getTmdbApiKey(customKey));
+
+  const localMovie = getMovieById(id);
+  const isInternalCuratedId =
+    Boolean(localMovie) &&
+    !/^tt/i.test(id) &&
+    (!requestedTitle || localMovie?.title.toLowerCase() === requestedTitle);
+
+  // If this matches a local curated ID cleanly and we aren't explicitly hydrating a distinct live ID
+  if (isInternalCuratedId && localMovie && (!tmdbConfigured || Number(id) < 400)) {
+    return NextResponse.json(
+      {
+        source: 'curated_offline',
+        tmdbConfigured,
+        movie: localMovie,
+      },
+      { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' } }
+    );
+  }
 
   // 1. Prefer live TMDB full film details when configured
   if (tmdbConfigured) {
@@ -29,28 +48,29 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     }
   }
 
-  // 2. Try OMDb details when matching IMDb numeric id or title lookup exists
-  const omdbMovie = await getOmdbMovieDetails(id);
-  if (omdbMovie) {
-    return NextResponse.json(
-      {
-        source: 'omdb_global',
-        tmdbConfigured,
-        movie: omdbMovie,
-      },
-      { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' } }
-    );
+  // 2. Try OMDb details ONLY for IMDb-formatted IDs (`tt...` or >= 10000), never for synthetic local IDs like 101
+  if (/^tt/i.test(id) || (/^\d+$/.test(id) && Number(id) >= 10000)) {
+    const omdbMovie = await getOmdbMovieDetails(id);
+    if (omdbMovie) {
+      return NextResponse.json(
+        {
+          source: 'omdb_global',
+          tmdbConfigured,
+          movie: omdbMovie,
+        },
+        { headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=7200' } }
+      );
+    }
   }
 
   // 3. Emergency curated fallback
-  const fallbackMovie = getMovieById(id);
-  if (fallbackMovie) {
+  if (localMovie) {
     return NextResponse.json(
       {
         source: 'curated_offline',
         tmdbConfigured,
         degraded: true,
-        movie: fallbackMovie,
+        movie: localMovie,
       },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );

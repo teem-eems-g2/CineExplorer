@@ -602,7 +602,7 @@ export default function HeroSection() {
                 <div className="flex gap-3.5 xl:gap-4 items-stretch">
                   <div
                     onClick={() => setSelectedMovie(slideMovie)}
-                    className="relative w-28 xl:w-36 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0 cursor-pointer border border-white/10 group"
+                    className="relative w-24 sm:w-28 xl:w-36 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0 cursor-pointer border border-white/10 group"
                   >
                     <AppImage
                       key={slideMovie.poster}

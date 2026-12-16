@@ -15,19 +15,25 @@ export default function MovieDetailSection() {
   const { isInWatchlist, toggleWatchlist, categoryFeeds, region, tmdbKey } = useWatchlist();
 
   const liveCandidate = useMemo(() => {
-    if (
-      categoryFeeds.trending.source !== 'curated_offline' &&
-      categoryFeeds.trending.movies.length > 0
-    ) {
-      return categoryFeeds.trending.movies[0];
+    // Prefer a distinct standout film so Hero Slide 1 & Featured Film don't repeat identically back-to-back
+    const trending =
+      categoryFeeds.trending.source !== 'curated_offline' ? categoryFeeds.trending.movies : [];
+    const nowPlaying =
+      categoryFeeds.now_playing.source !== 'curated_offline'
+        ? categoryFeeds.now_playing.movies
+        : [];
+    const pool = [...trending, ...nowPlaying];
+    if (pool.length === 0) return null;
+
+    const topRatedStandout = [...pool].sort(
+      (a, b) => b.rating - a.rating || (b.popularity ?? 0) - (a.popularity ?? 0)
+    )[0];
+
+    const heroLead = trending[0] || nowPlaying[0];
+    if (topRatedStandout && heroLead && String(topRatedStandout.id) !== String(heroLead.id)) {
+      return topRatedStandout;
     }
-    if (
-      categoryFeeds.now_playing.source !== 'curated_offline' &&
-      categoryFeeds.now_playing.movies.length > 0
-    ) {
-      return categoryFeeds.now_playing.movies[0];
-    }
-    return null;
+    return pool[1] || pool[0];
   }, [
     categoryFeeds.trending.source,
     categoryFeeds.trending.movies,
@@ -55,7 +61,10 @@ export default function MovieDetailSection() {
     const headers: Record<string, string> = {};
     if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
 
-    fetch(`/api/movies/${liveCandidate.id}?region=${encodeURIComponent(region)}`, { headers })
+    fetch(
+      `/api/movies/${liveCandidate.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(liveCandidate.title)}`,
+      { headers }
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data?.movie) {
@@ -179,7 +188,11 @@ export default function MovieDetailSection() {
                     <p className="text-[11px] font-body font-bold uppercase tracking-widest text-cine-muted mb-3.5">
                       Starring Cast
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div
+                      className={`grid grid-cols-1 sm:grid-cols-2 ${
+                        movie.cast.length >= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+                      } gap-3`}
+                    >
                       {movie.cast.slice(0, 6).map((actor) => (
                         <div
                           key={actor.name}

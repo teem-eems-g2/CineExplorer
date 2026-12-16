@@ -23,7 +23,18 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
-  const { watchlist, openWatchlist, tmdbKey, openTmdbModal, openRoulette } = useWatchlist();
+  const {
+    watchlist,
+    openWatchlist,
+    tmdbKey,
+    openTmdbModal,
+    openRoulette,
+    categoryFeeds,
+    activeCategory,
+  } = useWatchlist();
+  const activeFeed = categoryFeeds[activeCategory];
+  const isTmdbActive =
+    Boolean(tmdbKey) || Boolean(activeFeed?.tmdbConfigured) || activeFeed?.source === 'tmdb_live';
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 32);
@@ -150,10 +161,10 @@ export default function Header() {
           >
             <span
               className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                tmdbKey ? 'bg-emerald-400' : 'bg-amber-400'
+                isTmdbActive ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            <span>{tmdbKey ? 'TMDB Live' : 'Live Sync'}</span>
+            <span>{isTmdbActive ? 'TMDB Live' : 'Live Sync'}</span>
           </button>
 
           <button

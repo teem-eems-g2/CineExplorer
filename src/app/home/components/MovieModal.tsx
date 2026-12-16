@@ -43,7 +43,10 @@ export default function MovieModal({ movie: initialMovie, onClose }: MovieModalP
     let cancelled = false;
     const headers: Record<string, string> = {};
     if (tmdbKey) headers['x-tmdb-key'] = tmdbKey;
-    fetch(`/api/movies/${initialMovie.id}?region=${encodeURIComponent(region)}`, { headers })
+    fetch(
+      `/api/movies/${initialMovie.id}?region=${encodeURIComponent(region)}&title=${encodeURIComponent(initialMovie.title)}`,
+      { headers }
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data?.movie) {
