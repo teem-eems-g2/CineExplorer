@@ -107,12 +107,14 @@ export default function TrendingSection() {
     setActiveCategory,
     categoryFeeds,
     loadCategoryFeed,
+    loadMoreCategoryMovies,
     region,
     setRegion,
   } = useWatchlist();
 
   const currentFeed = categoryFeeds[activeCategory];
   const movies = currentFeed.movies;
+  const isExpandedGrid = currentFeed.page > 1 || movies.length > 24;
 
   const scroll = (dir: 'left' | 'right') => {
     if (!trackRef.current) return;
@@ -327,24 +329,12 @@ export default function TrendingSection() {
                 </button>
               </div>
             ) : (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => scroll('left')}
-                  className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 -translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
-                  aria-label="Scroll carousel left"
-                >
-                  <ChevronLeftIcon className="w-4 h-4" />
-                </button>
-
-                <div ref={trackRef} className="carousel-track">
-                  {movies.map((movie, i) => (
-                    <div
-                      key={`${activeCategory}-${movie.id}-${i}`}
-                      className="carousel-item w-[178px] sm:w-[212px]"
-                      data-stagger
-                    >
+              <>
+                {isExpandedGrid ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+                    {movies.map((movie, i) => (
                       <MoviePosterCard
+                        key={`${activeCategory}-${movie.id}-${i}`}
                         movie={movie}
                         rank={activeCategory === 'trending' && i < 3 ? i + 1 : undefined}
                         metaBadge={getCardMetaBadge(movie, activeCategory, region)}
@@ -353,22 +343,108 @@ export default function TrendingSection() {
                         onPlayTrailer={() => openTrailer(movie)}
                         isInWatchlist={isInWatchlist(movie.id)}
                         onToggleWatchlist={() => toggleWatchlist(movie)}
-                        sizes="212px"
-                        loading={i < 6 ? 'eager' : 'lazy'}
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
+                        loading={i < 12 ? 'eager' : 'lazy'}
                       />
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => scroll('left')}
+                      className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 -translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
+                      aria-label="Scroll carousel left"
+                    >
+                      <ChevronLeftIcon className="w-4 h-4" />
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => scroll('right')}
-                  className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
-                  aria-label="Scroll carousel right"
-                >
-                  <ChevronRightIcon className="w-4 h-4" />
-                </button>
-              </div>
+                    <div ref={trackRef} className="carousel-track">
+                      {movies.map((movie, i) => (
+                        <div
+                          key={`${activeCategory}-${movie.id}-${i}`}
+                          className="carousel-item w-[178px] sm:w-[212px]"
+                          data-stagger
+                        >
+                          <MoviePosterCard
+                            movie={movie}
+                            rank={activeCategory === 'trending' && i < 3 ? i + 1 : undefined}
+                            metaBadge={getCardMetaBadge(movie, activeCategory, region)}
+                            region={region}
+                            onClick={() => setSelectedMovie(movie)}
+                            onPlayTrailer={() => openTrailer(movie)}
+                            isInWatchlist={isInWatchlist(movie.id)}
+                            onToggleWatchlist={() => toggleWatchlist(movie)}
+                            sizes="212px"
+                            loading={i < 6 ? 'eager' : 'lazy'}
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => scroll('right')}
+                      className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-4 z-30 w-10 h-10 rounded-full bg-cine-bg-secondary/95 border border-white/15 items-center justify-center text-cine-foreground hover:border-cine-primary/50 hover:text-cine-primary transition-colors shadow-card"
+                      aria-label="Scroll carousel right"
+                    >
+                      <ChevronRightIcon className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Pagination Bar & Graceful Load-More Controls */}
+                <div className="mt-7 flex flex-col sm:flex-row items-center justify-between gap-3 pt-5 border-t border-white/[0.06]">
+                  <p className="text-xs text-cine-muted font-body tabular-nums">
+                    Showing{' '}
+                    <span className="text-cine-foreground font-semibold">{movies.length}</span>
+                    {currentFeed.totalResults > movies.length && (
+                      <>
+                        {' '}
+                        of{' '}
+                        <span className="text-cine-foreground font-semibold">
+                          {currentFeed.totalResults.toLocaleString()}
+                        </span>
+                      </>
+                    )}{' '}
+                    {HEADERS[activeCategory].title.toLowerCase()} titles
+                  </p>
+
+                  <div className="flex items-center gap-3">
+                    {currentFeed.loadMoreError && (
+                      <span className="text-xs text-amber-300 font-body">
+                        {currentFeed.loadMoreError}
+                      </span>
+                    )}
+
+                    {currentFeed.hasMore ? (
+                      <button
+                        type="button"
+                        onClick={() => loadMoreCategoryMovies(activeCategory)}
+                        disabled={currentFeed.isLoadingMore}
+                        className="btn-ghost px-6 py-2.5 rounded-xl text-xs font-display font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                      >
+                        {currentFeed.isLoadingMore ? (
+                          <>
+                            <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                            <span>Loading More...</span>
+                          </>
+                        ) : currentFeed.loadMoreError ? (
+                          <span>Retry Load More</span>
+                        ) : (
+                          <span>Load More Titles</span>
+                        )}
+                      </button>
+                    ) : (
+                      currentFeed.page > 1 && (
+                        <span className="text-xs text-cine-muted font-body">
+                          End of available results
+                        </span>
+                      )
+                    )}
+                  </div>
+                </div>
+              </>
             )}
           </div>
         </div>

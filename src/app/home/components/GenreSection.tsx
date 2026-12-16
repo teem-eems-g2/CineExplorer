@@ -1,14 +1,20 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { FilmIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import {
+  ArrowPathIcon,
+  ChevronDownIcon,
+  ExclamationTriangleIcon,
+  FilmIcon,
+} from '@heroicons/react/24/outline';
 import MovieModal from './MovieModal';
 import MoviePosterCard from '@/components/MoviePosterCard';
 import { allMovies, type Movie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
 import {
-  deduplicateMovies,
   getAvailableYears,
+  getBrowserTimeZone,
+  mergeUniqueMovies,
   resolveEffectiveReleaseIso,
 } from '@/lib/movieCatalog';
 
@@ -23,73 +29,102 @@ const GENRES = [
   'Romance',
   'Animation',
 ];
-const FILTERS = ['Popular', 'Top Rated', 'Latest'];
+const FILTERS = ['Popular', 'Top Rated', 'Latest'] as const;
 
 export default function GenreSection() {
   const [activeGenre, setActiveGenre] = useState('All');
-  const [activeFilter, setActiveFilter] = useState('Popular');
+  const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]>('Popular');
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
-  const [visibleCount, setVisibleCount] = useState(12);
-  const { isInWatchlist, toggleWatchlist, openTrailer, region, categoryFeeds } = useWatchlist();
+  const [movies, setMovies] = useState<Movie[]>(() => allMovies.slice(0, 20));
+  const [source, setSource] = useState<string>('tmdb_live');
+  const [page, setPage] = useState(1);
+  const [totalResults, setTotalResults] = useState<number>(allMovies.length);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
-  const { catalogPool, isLiveCatalog } = useMemo(() => {
-    const liveFeedMovies: Movie[] = [];
-    let tmdbCount = 0;
-    for (const feed of Object.values(categoryFeeds)) {
-      if (feed.source !== 'curated_offline') {
-        liveFeedMovies.push(...feed.movies);
+  const { isInWatchlist, toggleWatchlist, openTrailer, region } = useWatchlist();
+  const availableYears = useMemo(() => getAvailableYears(allMovies), []);
+
+  const fetchDiscoverPage = useCallback(
+    async (
+      targetPage: number,
+      append: boolean,
+      genre = activeGenre,
+      year = selectedYear,
+      sort = activeFilter
+    ) => {
+      const seq = ++requestSeqRef.current;
+      if (append) {
+        setIsLoadingMore(true);
+        setErrorMsg(null);
+      } else {
+        setIsLoading(true);
+        setErrorMsg(null);
       }
-      if (feed.source === 'tmdb_live') {
-        tmdbCount++;
+
+      try {
+        const tz = getBrowserTimeZone();
+        const params = new URLSearchParams({
+          genre,
+          year,
+          sort,
+          region,
+          tz,
+          page: String(targetPage),
+        });
+        const res = await fetch(`/api/movies/discover?${params.toString()}`);
+        const data = await res.json().catch(() => null);
+        if (seq !== requestSeqRef.current) return;
+
+        if (!res.ok || !data) {
+          throw new Error(data?.error || `Discovery request failed (${res.status})`);
+        }
+
+        const incoming: Movie[] = Array.isArray(data.movies) ? data.movies : [];
+        setMovies((prev) => (append ? mergeUniqueMovies(prev, incoming) : incoming));
+        setSource(data.source || 'tmdb_live');
+        setPage(Number(data.page) || targetPage);
+        setTotalResults(Number(data.totalResults) || incoming.length);
+        setHasMore(Boolean(data.hasMore));
+      } catch (err) {
+        if (seq !== requestSeqRef.current) return;
+        const msg = err instanceof Error ? err.message : 'Unable to reach live discovery catalog.';
+        setErrorMsg(msg);
+        if (!append) {
+          // Emergency offline fallback filtered cleanly
+          const localFallback = allMovies.filter((m) => {
+            if (genre !== 'All' && !m.genres.includes(genre)) return false;
+            const iso = resolveEffectiveReleaseIso(m, region);
+            const y = iso ? iso.slice(0, 4) : m.year;
+            return !year || y === year;
+          });
+          setMovies(localFallback);
+          setSource('curated_offline');
+          setTotalResults(localFallback.length);
+          setHasMore(false);
+        }
+      } finally {
+        if (seq === requestSeqRef.current) {
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
       }
-    }
+    },
+    [activeGenre, selectedYear, activeFilter, region]
+  );
 
-    const dedupedLive = deduplicateMovies(liveFeedMovies);
-    if (tmdbCount >= 2 || dedupedLive.length >= 24) {
-      return { catalogPool: dedupedLive, isLiveCatalog: true };
-    }
-    return {
-      catalogPool: deduplicateMovies([...dedupedLive, ...allMovies]),
-      isLiveCatalog: dedupedLive.length > 0,
-    };
-  }, [categoryFeeds]);
-
-  const availableYears = useMemo(() => getAvailableYears(catalogPool), [catalogPool]);
-
-  const filtered = useMemo(() => {
-    let list = catalogPool.filter((m) => {
-      if (activeGenre !== 'All' && !m.genres.includes(activeGenre)) return false;
-      const iso = resolveEffectiveReleaseIso(m, region);
-      const year = iso ? iso.slice(0, 4) : m.year;
-      if (selectedYear && year !== selectedYear) return false;
-      return true;
-    });
-
-    if (activeFilter === 'Popular') {
-      list = [...list].sort(
-        (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || b.rating - a.rating
-      );
-    } else if (activeFilter === 'Top Rated') {
-      list = [...list].sort(
-        (a, b) => b.rating - a.rating || (b.voteCount ?? 0) - (a.voteCount ?? 0)
-      );
-    } else if (activeFilter === 'Latest') {
-      list = [...list].sort((a, b) => {
-        const isoA = resolveEffectiveReleaseIso(a, region) || `${a.year}-01-01`;
-        const isoB = resolveEffectiveReleaseIso(b, region) || `${b.year}-01-01`;
-        return isoB.localeCompare(isoA);
-      });
-    }
-
-    return list;
-  }, [catalogPool, activeGenre, activeFilter, selectedYear, region]);
-
-  const displayedMovies = filtered.slice(0, visibleCount);
-  const hasMore = visibleCount < filtered.length;
+  // Load fresh page 1 whenever genre, year, sort, or region changes
+  useEffect(() => {
+    fetchDiscoverPage(1, false, activeGenre, selectedYear, activeFilter);
+  }, [activeGenre, selectedYear, activeFilter, region, fetchDiscoverPage]);
 
   const handleLoadMore = () => {
-    setVisibleCount((prev) => prev + 6);
+    if (!hasMore || isLoadingMore || isLoading) return;
+    fetchDiscoverPage(page + 1, true, activeGenre, selectedYear, activeFilter);
   };
 
   return (
@@ -103,7 +138,7 @@ export default function GenreSection() {
           {/* Header */}
           <div className="mb-10">
             <p className="section-label mb-2.5">
-              {isLiveCatalog ? 'Live Discovery Catalog' : 'Emergency Archive Catalog'}
+              {source === 'tmdb_live' ? 'Live TMDB Discovery Catalog' : 'Archive Catalog'}
             </p>
             <h2
               id="genre-heading"
@@ -119,10 +154,7 @@ export default function GenreSection() {
               <button
                 key={genre}
                 type="button"
-                onClick={() => {
-                  setActiveGenre(genre);
-                  setVisibleCount(12);
-                }}
+                onClick={() => setActiveGenre(genre)}
                 className={`genre-pill px-4 py-2 rounded-full text-xs sm:text-[13px] ${
                   activeGenre === genre ? 'active' : ''
                 }`}
@@ -169,10 +201,7 @@ export default function GenreSection() {
                 <select
                   id="release-year-filter"
                   value={selectedYear}
-                  onChange={(e) => {
-                    setSelectedYear(e.target.value);
-                    setVisibleCount(12);
-                  }}
+                  onChange={(e) => setSelectedYear(e.target.value)}
                   className="appearance-none text-xs pl-3.5 pr-9 py-2 rounded-xl font-body font-semibold bg-cine-surface border border-white/12 text-cine-foreground hover:border-cine-primary/40 transition-colors cursor-pointer focus:outline-none focus:border-cine-primary"
                   aria-label="Filter by year"
                 >
@@ -193,11 +222,11 @@ export default function GenreSection() {
             <p className="text-xs text-cine-muted font-body">
               Showing{' '}
               <span className="text-cine-foreground font-semibold tabular-nums">
-                {displayedMovies.length}
+                {movies.length}
               </span>{' '}
               of{' '}
               <span className="text-cine-foreground font-semibold tabular-nums">
-                {filtered.length}
+                {totalResults.toLocaleString()}
               </span>{' '}
               titles
               {activeGenre !== 'All' && (
@@ -206,15 +235,21 @@ export default function GenreSection() {
                   in <span className="text-cine-primary font-semibold">{activeGenre}</span>
                 </span>
               )}
+              {selectedYear && (
+                <span>
+                  {' '}
+                  from <span className="text-cine-foreground font-semibold">{selectedYear}</span>
+                </span>
+              )}
             </p>
 
-            {(activeGenre !== 'All' || selectedYear !== '') && (
+            {(activeGenre !== 'All' || selectedYear !== '' || activeFilter !== 'Popular') && (
               <button
                 type="button"
                 onClick={() => {
                   setActiveGenre('All');
                   setSelectedYear('');
-                  setVisibleCount(12);
+                  setActiveFilter('Popular');
                 }}
                 className="text-xs text-cine-primary hover:underline font-body font-medium"
               >
@@ -223,8 +258,36 @@ export default function GenreSection() {
             )}
           </div>
 
+          {errorMsg && (
+            <div
+              role="status"
+              className="mb-6 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200/90 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <ExclamationTriangleIcon className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchDiscoverPage(page, movies.length > 0)}
+                className="font-display font-semibold text-amber-300 hover:underline"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {/* Grid */}
-          {filtered.length === 0 ? (
+          {isLoading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {Array.from({ length: 12 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="poster-ratio rounded-xl bg-cine-surface border border-white/[0.06] shimmer"
+                />
+              ))}
+            </div>
+          ) : movies.length === 0 ? (
             <div className="glass-card rounded-2xl p-12 text-center max-w-md mx-auto">
               <div className="w-12 h-12 rounded-xl bg-cine-primary/10 border border-cine-primary/25 text-cine-primary flex items-center justify-center mx-auto mb-4">
                 <FilmIcon className="w-6 h-6" />
@@ -248,9 +311,9 @@ export default function GenreSection() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {displayedMovies.map((movie, idx) => (
+              {movies.map((movie, idx) => (
                 <MoviePosterCard
-                  key={movie.id}
+                  key={`${movie.id}-${idx}`}
                   movie={movie}
                   eyebrow={movie.genres[0]}
                   onClick={() => setSelectedMovie(movie)}
@@ -258,22 +321,38 @@ export default function GenreSection() {
                   isInWatchlist={isInWatchlist(movie.id)}
                   onToggleWatchlist={() => toggleWatchlist(movie)}
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
-                  loading={idx < 6 ? 'eager' : 'lazy'}
+                  loading={idx < 12 ? 'eager' : 'lazy'}
                 />
               ))}
             </div>
           )}
 
-          {/* Load More */}
-          {hasMore && (
-            <div className="flex justify-center mt-10">
-              <button
-                type="button"
-                onClick={handleLoadMore}
-                className="btn-ghost px-8 py-3 rounded-xl text-xs sm:text-sm"
-              >
-                Show More Titles (+6)
-              </button>
+          {/* Load More Pagination */}
+          {!isLoading && movies.length > 0 && (
+            <div className="flex flex-col items-center gap-2 mt-10">
+              {hasMore ? (
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  disabled={isLoadingMore}
+                  className="btn-ghost px-8 py-3 rounded-xl text-xs sm:text-sm inline-flex items-center gap-2 disabled:opacity-60"
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <ArrowPathIcon className="w-4 h-4 animate-spin" />
+                      <span>Loading More Titles...</span>
+                    </>
+                  ) : (
+                    <span>Load More Titles</span>
+                  )}
+                </button>
+              ) : (
+                page > 1 && (
+                  <p className="text-xs text-cine-muted font-body">
+                    All {totalResults.toLocaleString()} matching titles loaded
+                  </p>
+                )
+              )}
             </div>
           )}
         </div>

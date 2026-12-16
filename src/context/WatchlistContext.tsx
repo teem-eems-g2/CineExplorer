@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { type Movie, allMovies, featuredMovie, getCuratedCategoryMovies } from '@/data/Movies';
 import {
   getBrowserTimeZone,
+  mergeUniqueMovies,
   reconcileReleaseTransitions,
   shouldAutoRevalidateFeed,
   type DiscoveryCategory,
@@ -19,6 +20,13 @@ export interface CategoryFeedState {
   movies: Movie[];
   source: string;
   tmdbConfigured?: boolean;
+  page: number;
+  nextPage: number;
+  totalPages: number;
+  totalResults: number;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  loadMoreError: string | null;
   fetchedAt: number | null;
   expiresAt: number | null;
   isLoading: boolean;
@@ -41,52 +49,34 @@ const STORAGE_KEY = 'cineexplorer_watchlist_v1';
 const RATINGS_KEY = 'cineexplorer_ratings_v1';
 const REGION_STORAGE = 'cineexplorer_region_v1';
 
+function makeFeedState(cat: DiscoveryCategory): CategoryFeedState {
+  const initialMovies = getCuratedCategoryMovies(cat);
+  return {
+    movies: initialMovies,
+    source: 'curated_offline',
+    page: 1,
+    nextPage: 2,
+    totalPages: 1,
+    totalResults: initialMovies.length,
+    hasMore: false,
+    isLoadingMore: false,
+    loadMoreError: null,
+    fetchedAt: null,
+    expiresAt: null,
+    isLoading: false,
+    isRefreshing: false,
+    stale: true,
+    degraded: false,
+    error: null,
+  };
+}
+
 function createInitialFeeds(): Record<DiscoveryCategory, CategoryFeedState> {
   return {
-    now_playing: {
-      movies: getCuratedCategoryMovies('now_playing'),
-      source: 'curated_offline',
-      fetchedAt: null,
-      expiresAt: null,
-      isLoading: false,
-      isRefreshing: false,
-      stale: true,
-      degraded: false,
-      error: null,
-    },
-    trending: {
-      movies: getCuratedCategoryMovies('trending'),
-      source: 'curated_offline',
-      fetchedAt: null,
-      expiresAt: null,
-      isLoading: false,
-      isRefreshing: false,
-      stale: true,
-      degraded: false,
-      error: null,
-    },
-    toprated: {
-      movies: getCuratedCategoryMovies('toprated'),
-      source: 'curated_offline',
-      fetchedAt: null,
-      expiresAt: null,
-      isLoading: false,
-      isRefreshing: false,
-      stale: true,
-      degraded: false,
-      error: null,
-    },
-    upcoming: {
-      movies: getCuratedCategoryMovies('upcoming'),
-      source: 'curated_offline',
-      fetchedAt: null,
-      expiresAt: null,
-      isLoading: false,
-      isRefreshing: false,
-      stale: true,
-      degraded: false,
-      error: null,
-    },
+    now_playing: makeFeedState('now_playing'),
+    trending: makeFeedState('trending'),
+    toprated: makeFeedState('toprated'),
+    upcoming: makeFeedState('upcoming'),
   };
 }
 
@@ -120,6 +110,7 @@ interface WatchlistContextType {
     category: DiscoveryCategory,
     options?: { force?: boolean; silent?: boolean }
   ) => Promise<void>;
+  loadMoreCategoryMovies: (category: DiscoveryCategory) => Promise<void>;
   liveNowPlaying: Movie[];
   setLiveNowPlaying: (movies: Movie[]) => void;
   isLiveLoading: boolean;
@@ -219,23 +210,49 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
               : Date.now() + CLIENT_STALE_MS[category];
 
           if (Array.isArray(data.movies) && data.movies.length > 0) {
-            setCategoryFeeds((prev) => ({
-              ...prev,
-              [category]: {
-                movies: data.movies,
-                source: data.source || 'curated_offline',
-                tmdbConfigured: Boolean(data.tmdbConfigured),
-                fetchedAt: Date.now(),
-                expiresAt: parsedExpiresAt,
-                isLoading: false,
-                isRefreshing: false,
-                stale: Boolean(data.stale),
-                degraded: Boolean(data.degraded),
-                error: data.degraded
-                  ? data.error || 'Showing cached movies while reconnecting.'
-                  : null,
-              },
-            }));
+            setCategoryFeeds((prev) => {
+              const prevFeed = prev[category];
+              const keepLoadedTail =
+                !overrideRegion && prevFeed.page > 1 && prevFeed.movies.length > data.movies.length;
+              const mergedMovies = keepLoadedTail
+                ? mergeUniqueMovies(data.movies, prevFeed.movies)
+                : data.movies;
+              const resolvedPage = keepLoadedTail ? prevFeed.page : Number(data.page) || 1;
+              const resolvedNextPage = keepLoadedTail
+                ? prevFeed.nextPage
+                : Number(data.nextPage) || resolvedPage + 1;
+              const resolvedTotalPages = Number(data.totalPages) || 1;
+
+              return {
+                ...prev,
+                [category]: {
+                  ...prevFeed,
+                  movies: mergedMovies,
+                  source: data.source || 'curated_offline',
+                  tmdbConfigured: Boolean(data.tmdbConfigured),
+                  page: resolvedPage,
+                  nextPage: resolvedNextPage,
+                  totalPages: resolvedTotalPages,
+                  totalResults: Number(data.totalResults) || mergedMovies.length,
+                  hasMore:
+                    typeof data.hasMore === 'boolean'
+                      ? keepLoadedTail
+                        ? resolvedNextPage <= resolvedTotalPages
+                        : data.hasMore
+                      : false,
+                  loadMoreError: null,
+                  fetchedAt: Date.now(),
+                  expiresAt: parsedExpiresAt,
+                  isLoading: false,
+                  isRefreshing: false,
+                  stale: Boolean(data.stale),
+                  degraded: Boolean(data.degraded),
+                  error: data.degraded
+                    ? data.error || 'Showing cached movies while reconnecting.'
+                    : null,
+                },
+              };
+            });
 
             if (force && data.source === 'tmdb_live') {
               showToast(`Synced ${data.movies.length} live titles from TMDB.`, 'success');
@@ -279,6 +296,85 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       return promise;
     },
     [region, showToast]
+  );
+
+  const loadMoreCategoryMovies = useCallback(
+    async (category: DiscoveryCategory) => {
+      const current = feedsRef.current[category];
+      if (!current.hasMore || current.isLoadingMore || current.isLoading) return;
+
+      const targetPage = current.nextPage || current.page + 1;
+      const requestKey = `more::${category}::${region}::p${targetPage}`;
+      const existingPromise = inFlightRequestsRef.current.get(requestKey);
+      if (existingPromise) return existingPromise;
+
+      setCategoryFeeds((prev) => ({
+        ...prev,
+        [category]: {
+          ...prev[category],
+          isLoadingMore: true,
+          loadMoreError: null,
+        },
+      }));
+
+      const promise = (async () => {
+        try {
+          const tz = getBrowserTimeZone();
+          const params = new URLSearchParams({
+            category,
+            region,
+            tz,
+            page: String(targetPage),
+          });
+          const res = await fetch(`/api/movies?${params.toString()}`);
+          const data = await res.json().catch(() => null);
+
+          if (!res.ok || !data) {
+            throw new Error(data?.error || `Unable to load page ${targetPage} (${res.status})`);
+          }
+
+          const incoming: Movie[] = Array.isArray(data.movies) ? data.movies : [];
+          setCategoryFeeds((prev) => {
+            const prevFeed = prev[category];
+            const combined = mergeUniqueMovies(prevFeed.movies, incoming);
+            const totalPages = Number(data.totalPages) || prevFeed.totalPages;
+            const currentPage = Number(data.page) || targetPage;
+            const nextPage = Number(data.nextPage) || currentPage + 1;
+            return {
+              ...prev,
+              [category]: {
+                ...prevFeed,
+                movies: combined,
+                source: data.source || prevFeed.source,
+                page: currentPage,
+                nextPage,
+                totalPages,
+                totalResults: Number(data.totalResults) || prevFeed.totalResults,
+                hasMore: Boolean(data.hasMore) && nextPage <= totalPages,
+                isLoadingMore: false,
+                loadMoreError: null,
+              },
+            };
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Unable to load additional titles.';
+          setCategoryFeeds((prev) => ({
+            ...prev,
+            [category]: {
+              ...prev[category],
+              isLoadingMore: false,
+              loadMoreError: msg,
+            },
+          }));
+        } finally {
+          inFlightRequestsRef.current.delete(requestKey);
+        }
+      })();
+
+      inFlightRequestsRef.current.set(requestKey, promise);
+      return promise;
+    },
+    [region]
   );
 
   const refreshLiveMovies = useCallback(async () => {
@@ -395,10 +491,42 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         // Ignore storage errors
       }
       setCategoryFeeds((prev) => ({
-        now_playing: { ...prev.now_playing, fetchedAt: null, expiresAt: null, stale: true },
-        trending: { ...prev.trending, fetchedAt: null, expiresAt: null, stale: true },
-        toprated: { ...prev.toprated, fetchedAt: null, expiresAt: null, stale: true },
-        upcoming: { ...prev.upcoming, fetchedAt: null, expiresAt: null, stale: true },
+        now_playing: {
+          ...prev.now_playing,
+          page: 1,
+          nextPage: 2,
+          fetchedAt: null,
+          expiresAt: null,
+          loadMoreError: null,
+          stale: true,
+        },
+        trending: {
+          ...prev.trending,
+          page: 1,
+          nextPage: 2,
+          fetchedAt: null,
+          expiresAt: null,
+          loadMoreError: null,
+          stale: true,
+        },
+        toprated: {
+          ...prev.toprated,
+          page: 1,
+          nextPage: 2,
+          fetchedAt: null,
+          expiresAt: null,
+          loadMoreError: null,
+          stale: true,
+        },
+        upcoming: {
+          ...prev.upcoming,
+          page: 1,
+          nextPage: 2,
+          fetchedAt: null,
+          expiresAt: null,
+          loadMoreError: null,
+          stale: true,
+        },
       }));
       loadCategoryFeed(activeCategory, { force: true, overrideRegion: normalized });
     },
@@ -526,6 +654,7 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
         setActiveCategory,
         categoryFeeds,
         loadCategoryFeed,
+        loadMoreCategoryMovies,
         liveNowPlaying: categoryFeeds.now_playing.movies,
         setLiveNowPlaying,
         isLiveLoading:

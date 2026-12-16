@@ -15,7 +15,7 @@ import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24
 import AppImage from '@/components/ui/AppImage';
 import { searchMovies, type Movie, featuredMovie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
-import { getBrowserTimeZone, isMovieUpcoming } from '@/lib/movieCatalog';
+import { getBrowserTimeZone, isMovieUpcoming, mergeUniqueMovies } from '@/lib/movieCatalog';
 import MovieModal from './MovieModal';
 
 interface HeroSlide {
@@ -40,7 +40,12 @@ export default function HeroSection() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [results, setResults] = useState<Movie[]>([]);
   const [searchSource, setSearchSource] = useState<string | null>(null);
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchTotalResults, setSearchTotalResults] = useState(0);
+  const [searchHasMore, setSearchHasMore] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [isLoadingMoreSearch, setIsLoadingMoreSearch] = useState(false);
+  const [searchLoadError, setSearchLoadError] = useState<string | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [hydratedSlides, setHydratedSlides] = useState<Record<string, Movie>>({});
   const fetchedSlideIdsRef = useRef<Set<string>>(new Set());
@@ -155,24 +160,33 @@ export default function HeroSection() {
     if (!query.trim()) {
       setResults([]);
       setSearchSource(null);
+      setSearchPage(1);
+      setSearchTotalResults(0);
+      setSearchHasMore(false);
+      setSearchLoadError(null);
       setIsSearching(false);
       return;
     }
 
     setHighlightedIndex(-1);
+    setSearchLoadError(null);
 
     const controller = new AbortController();
     setIsSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ q: query, region });
+        const params = new URLSearchParams({ q: query, region, page: '1' });
         const res = await fetch(`/api/movies/search?${params.toString()}`, {
           signal: controller.signal,
         });
         if (res.ok) {
           const data = await res.json();
-          setResults(Array.isArray(data.movies) ? data.movies : []);
+          const list = Array.isArray(data.movies) ? data.movies : [];
+          setResults(list);
           setSearchSource(data.source || null);
+          setSearchPage(Number(data.page) || 1);
+          setSearchTotalResults(Number(data.totalResults) || list.length);
+          setSearchHasMore(Boolean(data.hasMore));
         } else {
           throw new Error('Search request failed');
         }
@@ -181,6 +195,9 @@ export default function HeroSection() {
           const offlineMatches = searchMovies(query);
           setResults(offlineMatches);
           setSearchSource('curated_offline');
+          setSearchPage(1);
+          setSearchTotalResults(offlineMatches.length);
+          setSearchHasMore(false);
         }
       } finally {
         setIsSearching(false);
@@ -192,6 +209,30 @@ export default function HeroSection() {
       controller.abort();
     };
   }, [query, region]);
+
+  const handleLoadMoreSearch = async () => {
+    if (!query.trim() || !searchHasMore || isLoadingMoreSearch) return;
+    const nextPage = searchPage + 1;
+    setIsLoadingMoreSearch(true);
+    setSearchLoadError(null);
+    try {
+      const params = new URLSearchParams({ q: query, region, page: String(nextPage) });
+      const res = await fetch(`/api/movies/search?${params.toString()}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        throw new Error(data?.error || 'Unable to load additional results.');
+      }
+      const incoming = Array.isArray(data.movies) ? data.movies : [];
+      setResults((prev) => mergeUniqueMovies(prev, incoming));
+      setSearchPage(Number(data.page) || nextPage);
+      setSearchTotalResults(Number(data.totalResults) || results.length);
+      setSearchHasMore(Boolean(data.hasMore));
+    } catch (err) {
+      setSearchLoadError(err instanceof Error ? err.message : 'Unable to load more results.');
+    } finally {
+      setIsLoadingMoreSearch(false);
+    }
+  };
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -219,7 +260,7 @@ export default function HeroSection() {
     e.preventDefault();
     if (results.length > 0) {
       const target =
-        highlightedIndex >= 0 && highlightedIndex < Math.min(results.length, 6)
+        highlightedIndex >= 0 && highlightedIndex < results.length
           ? results[highlightedIndex]
           : results[0];
       setSelectedMovie(target);
@@ -341,7 +382,7 @@ export default function HeroSection() {
                       if (query.trim()) setIsOpen(true);
                     }}
                     onKeyDown={(e) => {
-                      const visibleCount = Math.min(results.length, 6);
+                      const visibleCount = results.length;
                       if (!isOpen || visibleCount === 0) return;
                       if (e.key === 'ArrowDown') {
                         e.preventDefault();
@@ -402,10 +443,19 @@ export default function HeroSection() {
                           </span>
                         ) : (
                           <>
-                            Found{' '}
+                            Showing{' '}
                             <strong className="text-cine-foreground font-semibold">
                               {results.length}
-                            </strong>{' '}
+                            </strong>
+                            {searchTotalResults > results.length && (
+                              <>
+                                {' '}
+                                of{' '}
+                                <strong className="text-cine-foreground font-semibold">
+                                  {searchTotalResults.toLocaleString()}
+                                </strong>
+                              </>
+                            )}{' '}
                             {results.length === 1 ? 'title' : 'titles'}
                             {searchSource && (
                               <span className="ml-2 text-[10px] uppercase tracking-wider text-cine-primary/80">
@@ -439,9 +489,9 @@ export default function HeroSection() {
                         id="hero-search-listbox"
                         role="listbox"
                         aria-label="Search results"
-                        className="max-h-80 overflow-y-auto space-y-1 py-1.5"
+                        className="max-h-96 overflow-y-auto space-y-1 py-1.5"
                       >
-                        {results.slice(0, 6).map((movie, idx) => {
+                        {results.map((movie, idx) => {
                           const inWatchlist = isInWatchlist(movie.id);
                           const isHighlighted = idx === highlightedIndex;
                           return (
@@ -535,6 +585,30 @@ export default function HeroSection() {
                             </div>
                           );
                         })}
+
+                        {(searchHasMore || searchLoadError) && (
+                          <div className="pt-2 pb-1 px-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
+                            {searchLoadError ? (
+                              <span className="text-[11px] text-amber-300 font-body">
+                                {searchLoadError}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-cine-muted font-body">
+                                {results.length} of {searchTotalResults.toLocaleString()} shown
+                              </span>
+                            )}
+                            {searchHasMore && (
+                              <button
+                                type="button"
+                                onClick={handleLoadMoreSearch}
+                                disabled={isLoadingMoreSearch}
+                                className="px-3.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-cine-primary hover:text-cine-bg text-cine-foreground text-xs font-display font-semibold transition-colors disabled:opacity-60"
+                              >
+                                {isLoadingMoreSearch ? 'Loading...' : 'Load More Results'}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
