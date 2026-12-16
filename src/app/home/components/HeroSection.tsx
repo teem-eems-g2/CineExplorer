@@ -1,39 +1,60 @@
 'use client';
 
-import React, { useState, useRef, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
+import {
+  MagnifyingGlassIcon,
+  PlayIcon,
+  BookmarkIcon,
+  SparklesIcon,
+  XMarkIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from '@heroicons/react/24/outline';
+import { BookmarkIcon as BookmarkSolidIcon, StarIcon } from '@heroicons/react/24/solid';
 import AppImage from '@/components/ui/AppImage';
-import { searchMovies, type Movie, allMovies } from '@/data/Movies';
+import { searchMovies, type Movie, allMovies, featuredMovie } from '@/data/Movies';
 import { useWatchlist } from '@/context/WatchlistContext';
 import MovieModal from './MovieModal';
 
-const HERO_SLIDES = [
+interface HeroSlide {
+  movie: Movie;
+  eyebrow: string;
+  backdrop: string;
+}
+
+function resolveSlideMovie(id: number): Movie {
+  if (id === featuredMovie.id) return featuredMovie;
+  return allMovies.find((m) => m.id === id) || featuredMovie;
+}
+
+const HERO_SLIDES: HeroSlide[] = [
   {
-    id: 301,
-    title: 'Superman',
-    year: '2025',
-    badge: '★ 8.4 · In Theaters Worldwide',
-    tagline: 'Look up in the sky.',
+    movie: resolveSlideMovie(101),
+    eyebrow: "Editor's Spotlight · 2024",
     backdrop:
-      'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=2000&q=80',
+      featuredMovie.backdrop ||
+      'https://m.media-amazon.com/images/M/MV5BNTc0YmQxMjEtODI5MC00NjFiLTlkMWUtOGQ5NjFmYWUyZGJhXkEyXkFqcGc@._V1_FMjpg_UX1920_.jpg',
   },
   {
-    id: 201,
-    title: 'The Odyssey',
-    year: '2026',
-    badge: 'Upcoming 2026 · Christopher Nolan',
-    tagline: 'The journey home is the ultimate battle.',
-    backdrop:
-      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=2000&q=80',
+    movie: resolveSlideMovie(301),
+    eyebrow: 'In Theaters · 2025',
+    backdrop: resolveSlideMovie(301).poster,
   },
   {
-    id: 303,
-    title: 'Mission: Impossible – The Final Reckoning',
-    year: '2025',
-    badge: '★ 8.2 · Box Office Smash',
-    tagline: 'Our lives are the sum of our choices.',
-    backdrop:
-      'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=2000&q=80',
+    movie: resolveSlideMovie(303),
+    eyebrow: 'Action Premiere · 2025',
+    backdrop: resolveSlideMovie(303).poster,
   },
+];
+
+const SUGGESTIONS = [
+  'Gladiator II',
+  'Wicked',
+  'Alien: Romulus',
+  'Dune',
+  'Oppenheimer',
+  'The Substance',
 ];
 
 export default function HeroSection() {
@@ -41,22 +62,24 @@ export default function HeroSection() {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [results, setResults] = useState<Movie[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const { openTrailer, isInWatchlist, toggleWatchlist, tmdbKey, openRoulette } = useWatchlist();
 
-  // Slide cycle timer
   useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
     const timer = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 8000);
+    }, 8500);
     return () => clearInterval(timer);
   }, []);
-
-  const suggestions = ['Gladiator II', 'Wicked', 'Alien: Romulus', 'Dune', 'Oppenheimer', 'The Substance'];
-
-  const [results, setResults] = useState<Movie[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -65,11 +88,9 @@ export default function HeroSection() {
       return;
     }
 
-    // Immediate local search
     const local = searchMovies(query);
     setResults(local);
 
-    // Debounced live API search
     const controller = new AbortController();
     setIsSearching(true);
     const timer = setTimeout(async () => {
@@ -88,7 +109,10 @@ export default function HeroSection() {
             setResults([]);
           }
         }
-      } catch {
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          setResults(local);
+        }
       } finally {
         setIsSearching(false);
       }
@@ -100,7 +124,6 @@ export default function HeroSection() {
     };
   }, [query, tmdbKey]);
 
-  // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (
@@ -112,8 +135,15 @@ export default function HeroSection() {
         setIsOpen(false);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -140,6 +170,7 @@ export default function HeroSection() {
           }
         }
       } catch {
+        // Ignore network errors and fall back to browsing
       } finally {
         setIsSearching(false);
       }
@@ -158,343 +189,422 @@ export default function HeroSection() {
   };
 
   const currentSlide = HERO_SLIDES[activeSlide];
+  const slideMovie = currentSlide.movie;
+  const slideInWatchlist = isInWatchlist(slideMovie.id);
 
   return (
     <>
       <section
-        className="relative min-h-screen flex flex-col overflow-hidden"
+        className="relative min-h-[820px] lg:min-h-[880px] flex flex-col justify-center overflow-hidden bg-cine-bg pt-24 pb-16"
         aria-label="Hero section"
       >
-        {/* ── Background image (cinematic full-bleed slide) ── */}
-        <div className="absolute inset-0 z-0">
+        {/* Cinematic Ambient Backdrop */}
+        <div className="absolute inset-0 z-0 pointer-events-none">
           <AppImage
-            key={currentSlide.id}
+            key={slideMovie.id}
             src={currentSlide.backdrop}
-            alt={`${currentSlide.title} cinematic backdrop`}
+            alt=""
             fill
             priority
-            className="object-cover object-center transition-all duration-1000 scale-[1.02]"
+            className="object-cover object-center opacity-35 scale-105 blur-[2px] transition-opacity duration-700"
             sizes="100vw"
           />
-
-          {/* Multi-layer gradient overlay — cinematic depth */}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-cine-bg" />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-transparent" />
-        </div>
-
-        {/* ── Atmospheric blobs (depth layer) ── */}
-        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+          <div className="absolute inset-0 bg-gradient-to-r from-cine-bg via-cine-bg/90 to-cine-bg/55" />
+          <div className="absolute inset-0 bg-gradient-to-t from-cine-bg via-transparent to-cine-bg/80" />
           <div
-            className="blob-1 absolute top-[20%] left-[10%] w-[500px] h-[500px] rounded-full opacity-[0.06]"
-            style={{ background: 'radial-gradient(circle, #FF6B6B 0%, transparent 70%)' }}
-          />
-
-          <div
-            className="blob-2 absolute bottom-[20%] right-[15%] w-[400px] h-[400px] rounded-full opacity-[0.05]"
-            style={{ background: 'radial-gradient(circle, #E8B4B8 0%, transparent 70%)' }}
+            className="absolute inset-0 opacity-60"
+            style={{
+              background:
+                'radial-gradient(circle at 75% 35%, rgba(230, 200, 150, 0.12) 0%, transparent 52%)',
+            }}
           />
         </div>
 
-        {/* ── Hero Content ── */}
-        <div className="relative z-10 flex-1 flex flex-col justify-center px-6 lg:px-16 pt-32 pb-24 max-w-7xl mx-auto w-full">
-          <div className="max-w-3xl">
-            {/* Active Slide Spotlight Pill + Teaser Trigger */}
-            <div className="flex flex-wrap items-center gap-3 mb-6">
-              <div className="inline-flex items-center gap-2 glass rounded-full px-4 py-1.5 border border-white/10 shadow-lg text-xs font-display">
-                <span className="w-2 h-2 rounded-full bg-cine-accent animate-ping" />
-                <span className="text-white font-700">{currentSlide.badge}</span>
-                <span className="text-white/20 hidden sm:inline">•</span>
-                <span className="text-cine-muted font-body italic hidden sm:inline">
-                  &ldquo;{currentSlide.tagline}&rdquo;
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 w-full">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* Left Column: Editorial Headline + Search */}
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-xs font-body mb-6">
+                <span className="w-1.5 h-1.5 rounded-full bg-cine-primary" />
+                <span className="text-cine-primary font-semibold tracking-wide uppercase text-[11px]">
+                  {currentSlide.eyebrow}
+                </span>
+                <span className="text-white/20">·</span>
+                <span className="text-cine-foreground/80 font-medium truncate max-w-[190px] sm:max-w-none">
+                  {slideMovie.title}
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const m = allMovies.find((item) => item.id === currentSlide.id);
-                  if (m) openTrailer(m);
-                }}
-                className="px-3.5 py-1.5 rounded-full text-xs font-display font-700 bg-cine-accent/25 border border-cine-accent/50 text-cine-accent hover:bg-cine-accent hover:text-white transition-all flex items-center gap-1.5 shadow-glow-accent cursor-pointer"
-                title={`Play trailer for ${currentSlide.title}`}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3" />
-                </svg>
-                <span>Watch {currentSlide.title} Teaser</span>
-              </button>
-            </div>
+              <h1 className="hero-title text-cine-foreground mb-5">
+                Cinema, Curated for{' '}
+                <span className="font-editorial italic font-normal text-cine-primary">
+                  Unforgettable
+                </span>{' '}
+                Nights.
+              </h1>
 
-            {/* Headline */}
-            <h1 className="hero-title mb-6 text-cine-foreground">
-              Discover <span className="text-gradient">Movies,</span>
-              <br />
-              Shows &amp; Trailers
-            </h1>
+              <p className="hero-sub max-w-xl mb-8">
+                Search thousands of films, explore curated double bills, watch official HD trailers,
+                and build your personal cinema watchlist.
+              </p>
 
-            {/* Sub */}
-            <p className="hero-sub mb-8 max-w-xl">
-              Your cinematic universe awaits. Search 10,000+ films, watch official HD trailers,
-              save to your personal watchlist, and explore today&apos;s greatest stories.
-            </p>
+              {/* Search Bar */}
+              <form onSubmit={handleSearch} className="relative mb-5">
+                <div className="relative flex items-center">
+                  <MagnifyingGlassIcon
+                    className="w-5 h-5 text-cine-muted absolute left-4 sm:left-5 z-10 pointer-events-none"
+                    aria-hidden="true"
+                  />
 
-            {/* ── Search bar ── */}
-            <form onSubmit={handleSearch} className="relative mb-6">
-              <div className="relative flex items-center rounded-2xl overflow-visible shadow-2xl">
-                {/* Search icon */}
-                <div className="absolute left-3.5 sm:left-5 z-10 pointer-events-none">
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="rgba(245,245,240,0.45)"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="sm:w-5 sm:h-5"
-                  >
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.35-4.35" />
-                  </svg>
-                </div>
-
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setIsOpen(true);
-                  }}
-                  onFocus={() => {
-                    if (query.trim()) setIsOpen(true);
-                  }}
-                  placeholder="Search by title, director, cast, or genre..."
-                  className="search-input w-full pl-10 sm:pl-14 pr-24 sm:pr-44 py-3.5 sm:py-5 rounded-2xl text-xs sm:text-base bg-black/60 backdrop-blur-xl border border-white/15 focus:border-cine-accent/50 focus:outline-none transition-all placeholder:text-cine-foreground/35"
-                  aria-label="Search movies, shows, or actors"
-                />
-
-                {/* Clear button if text */}
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuery('');
-                      setIsOpen(false);
-                      inputRef.current?.focus();
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setIsOpen(true);
                     }}
-                    className="absolute right-20 sm:right-36 text-cine-foreground/40 hover:text-white p-1 text-xs"
-                    aria-label="Clear search"
-                  >
-                    ✕
-                  </button>
-                )}
+                    onFocus={() => {
+                      if (query.trim()) setIsOpen(true);
+                    }}
+                    placeholder="Search title, director, actor, or genre..."
+                    className="search-input w-full pl-11 sm:pl-13 pr-28 sm:pr-40 py-3.5 sm:py-4 rounded-xl text-sm sm:text-base"
+                    aria-label="Search movies, shows, or actors"
+                  />
 
-                <button
-                  type="submit"
-                  className="btn-primary absolute right-2 px-3.5 sm:px-7 py-2 sm:py-3 rounded-xl text-xs sm:text-sm font-display font-700 shadow-glow-accent"
-                  aria-label="Search"
-                >
-                  <span className="hidden sm:inline">Explore Now</span>
-                  <span className="sm:hidden">Search</span>
-                </button>
-              </div>
-
-              {/* ── Live Search Dropdown ── */}
-              {isOpen && query.trim().length > 0 && (
-                <div
-                  ref={dropdownRef}
-                  className="absolute left-0 right-0 top-full mt-2 z-50 glass-dark rounded-2xl border border-white/15 shadow-2xl overflow-hidden backdrop-blur-2xl p-2 animate-fade-in"
-                >
-                  <div className="px-4 py-2 text-xs font-body text-cine-muted border-b border-white/08 flex justify-between items-center">
-                    <span>
-                      {isSearching ? (
-                        <span className="flex items-center gap-1.5 text-cine-primary">
-                          <span className="w-1.5 h-1.5 rounded-full bg-cine-accent animate-ping" />
-                          Searching live...
-                        </span>
-                      ) : (
-                        <>
-                          Found <strong className="text-cine-primary">{results.length}</strong> title{results.length === 1 ? '' : 's'}
-                        </>
-                      )}
-                    </span>
-                    <span className="text-[10px]">Press Enter to view first match</span>
-                  </div>
-
-                  {isSearching && results.length === 0 ? (
-                    <div className="p-6 text-center text-sm font-body text-cine-foreground/70 flex items-center justify-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-cine-accent animate-ping" />
-                      <span>Searching global cinema database for &ldquo;{query}&rdquo;...</span>
-                    </div>
-                  ) : results.length === 0 ? (
-                    <div className="p-6 text-center text-sm font-body text-cine-foreground/60">
-                      No titles found matching &ldquo;{query}&rdquo;. Try another search or explore categories below.
-                    </div>
-                  ) : (
-                    <div className="max-h-80 overflow-y-auto space-y-1 py-1">
-                      {results.slice(0, 6).map((movie) => {
-                        const inWatchlist = isInWatchlist(movie.id);
-                        return (
-                          <div
-                            key={movie.id}
-                            className="flex items-center gap-3.5 p-2.5 rounded-xl hover:bg-white/08 transition-colors group cursor-pointer"
-                            onClick={() => {
-                              setSelectedMovie(movie);
-                              setIsOpen(false);
-                            }}
-                          >
-                            <div className="relative w-12 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-black/40">
-                              <AppImage
-                                src={movie.poster}
-                                alt={movie.title}
-                                fill
-                                className="object-cover"
-                                sizes="48px"
-                              />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <h4 className="font-display font-700 text-sm text-cine-foreground group-hover:text-cine-accent truncate">
-                                  {movie.title}
-                                </h4>
-                                <span className="text-xs text-cine-muted">({movie.year})</span>
-                              </div>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="flex items-center gap-0.5 text-xs font-display font-700 text-cine-gold">
-                                  ★ {movie.rating.toFixed(1)}
-                                </span>
-                                <span className="text-cine-muted text-xs">•</span>
-                                <span className="text-xs text-cine-muted truncate font-body">
-                                  {movie.genres.join(', ')}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openTrailer(movie);
-                                  setIsOpen(false);
-                                }}
-                                className="p-2 rounded-lg bg-cine-accent/15 text-cine-accent hover:bg-cine-accent hover:text-white transition-colors"
-                                title="Watch Trailer"
-                              >
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                                  <polygon points="5 3 19 12 5 21 5 3" />
-                                </svg>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleWatchlist(movie);
-                                }}
-                                className={`p-2 rounded-lg transition-colors ${
-                                  inWatchlist
-                                    ? 'bg-cine-accent text-white'
-                                    : 'glass text-cine-foreground/60 hover:text-white'
-                                }`}
-                                title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
-                              >
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill={inWatchlist ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-                                  <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-                                </svg>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery('');
+                        setIsOpen(false);
+                        inputRef.current?.focus();
+                      }}
+                      className="absolute right-24 sm:right-32 p-1.5 rounded-lg text-cine-muted hover:text-cine-foreground transition-colors"
+                      aria-label="Clear search"
+                    >
+                      <XMarkIcon className="w-4 h-4" />
+                    </button>
                   )}
-                </div>
-              )}
 
-              {/* Quick suggestions & Roulette Action */}
-              <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
-                <div className="flex flex-wrap gap-2 items-center">
-                  <span className="text-xs text-cine-muted font-body mr-1">Trending:</span>
-                  {suggestions.map((s) => (
+                  <button
+                    type="submit"
+                    className="btn-primary absolute right-1.5 px-4 sm:px-6 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm whitespace-nowrap"
+                    aria-label="Search films"
+                  >
+                    <span className="hidden sm:inline">Explore Films</span>
+                    <span className="sm:hidden">Search</span>
+                  </button>
+                </div>
+
+                {/* Live Search Dropdown */}
+                {isOpen && query.trim().length > 0 && (
+                  <div
+                    ref={dropdownRef}
+                    className="absolute left-0 right-0 top-full mt-2 z-50 glass-dark rounded-2xl border border-white/12 shadow-card-hover overflow-hidden p-2 animate-fade-in"
+                  >
+                    <div className="px-3.5 py-2 text-xs font-body text-cine-muted border-b border-white/[0.08] flex justify-between items-center">
+                      <span>
+                        {isSearching ? (
+                          <span className="text-cine-primary font-medium">
+                            Searching global catalog...
+                          </span>
+                        ) : (
+                          <>
+                            Found{' '}
+                            <strong className="text-cine-foreground font-semibold">
+                              {results.length}
+                            </strong>{' '}
+                            {results.length === 1 ? 'title' : 'titles'}
+                          </>
+                        )}
+                      </span>
+                      <span className="text-[11px] hidden sm:inline">
+                        Press Enter for top match
+                      </span>
+                    </div>
+
+                    {isSearching && results.length === 0 ? (
+                      <div className="p-6 text-center text-sm font-body text-cine-muted">
+                        Searching catalog for &ldquo;{query}&rdquo;...
+                      </div>
+                    ) : results.length === 0 ? (
+                      <div className="p-6 text-center text-sm font-body text-cine-muted">
+                        No titles found matching &ldquo;{query}&rdquo;. Try another title or browse
+                        categories below.
+                      </div>
+                    ) : (
+                      <div className="max-h-80 overflow-y-auto space-y-1 py-1.5">
+                        {results.slice(0, 6).map((movie) => {
+                          const inWatchlist = isInWatchlist(movie.id);
+                          return (
+                            <div
+                              key={movie.id}
+                              className="flex items-center gap-3.5 p-2 rounded-xl hover:bg-white/[0.06] transition-colors group cursor-pointer"
+                              onClick={() => {
+                                setSelectedMovie(movie);
+                                setIsOpen(false);
+                              }}
+                            >
+                              <div className="relative w-11 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-cine-surface">
+                                <AppImage
+                                  src={movie.poster}
+                                  alt={movie.title}
+                                  fill
+                                  className="object-cover"
+                                  sizes="44px"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <h4 className="font-display font-bold text-sm text-cine-foreground group-hover:text-cine-primary truncate transition-colors">
+                                    {movie.title}
+                                  </h4>
+                                  <span className="text-xs text-cine-muted flex-shrink-0">
+                                    {movie.year}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="inline-flex items-center gap-1 text-xs font-display font-bold text-cine-gold">
+                                    <StarIcon className="w-3 h-3" />
+                                    {movie.rating.toFixed(1)}
+                                  </span>
+                                  <span className="text-cine-muted text-xs">·</span>
+                                  <span className="text-xs text-cine-muted truncate font-body">
+                                    {movie.genres.join(', ')}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openTrailer(movie);
+                                    setIsOpen(false);
+                                  }}
+                                  className="w-8 h-8 rounded-lg bg-white/[0.06] text-cine-foreground hover:bg-cine-primary hover:text-cine-bg transition-colors flex items-center justify-center"
+                                  title="Watch Trailer"
+                                  aria-label={`Watch trailer for ${movie.title}`}
+                                >
+                                  <PlayIcon className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleWatchlist(movie);
+                                  }}
+                                  className={`w-8 h-8 rounded-lg transition-colors flex items-center justify-center ${
+                                    inWatchlist
+                                      ? 'bg-cine-primary text-cine-bg'
+                                      : 'bg-white/[0.06] text-cine-muted hover:text-cine-foreground'
+                                  }`}
+                                  title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                                  aria-label={
+                                    inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'
+                                  }
+                                >
+                                  {inWatchlist ? (
+                                    <BookmarkSolidIcon className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <BookmarkIcon className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </form>
+
+              {/* Quick Suggestions & Roulette */}
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-10">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-cine-muted font-body mr-1">Popular:</span>
+                  {SUGGESTIONS.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => handleSelectSuggestion(s)}
-                      className="text-xs px-3 py-1 rounded-full glass text-cine-foreground/70 hover:text-cine-primary hover:border-cine-primary/30 transition-all duration-200 font-body font-500"
+                      className="text-xs px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-cine-foreground/75 hover:text-cine-primary hover:border-cine-primary/35 transition-colors font-body"
                     >
                       {s}
                     </button>
                   ))}
                 </div>
 
-                {/* Roulette quick trigger & slide bullets */}
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={openRoulette}
-                    className="text-xs px-3.5 py-1.5 rounded-full glass hover:bg-white/10 text-white font-display font-600 transition-all flex items-center gap-1.5 border border-white/10 shadow-sm"
-                    title="Spin the Cinema Reel"
-                  >
-                    <span>🎲</span>
-                    <span>Cinema Roulette</span>
-                  </button>
+                <button
+                  type="button"
+                  onClick={openRoulette}
+                  className="text-xs px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/12 hover:border-cine-primary/40 text-cine-foreground font-display font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <SparklesIcon className="w-3.5 h-3.5 text-cine-primary" />
+                  <span>Cinema Roulette</span>
+                </button>
+              </div>
 
+              {/* Compact Editorial Metrics Bar */}
+              <div className="pt-6 border-t border-white/[0.08] grid grid-cols-3 gap-4 sm:gap-8 max-w-lg">
+                {[
+                  { value: '10,000+', label: 'Catalog Titles' },
+                  { value: '50+', label: 'Genres & Eras' },
+                  { value: 'Live', label: 'TMDB & OMDb Sync' },
+                ].map((stat) => (
+                  <div key={stat.label}>
+                    <div className="font-display font-bold text-xl sm:text-2xl text-cine-foreground tracking-tight">
+                      {stat.value}
+                    </div>
+                    <div className="text-xs text-cine-muted font-body mt-0.5">{stat.label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right Column: Spotlight Film Card */}
+            <div className="lg:col-span-5">
+              <div className="relative rounded-2xl bg-cine-bg-secondary/90 border border-white/10 p-4 sm:p-5 shadow-card-hover max-w-md mx-auto lg:ml-auto">
+                <div className="flex items-center justify-between mb-3.5">
+                  <span className="text-[11px] font-display font-bold uppercase tracking-[0.18em] text-cine-primary">
+                    On the Marquee
+                  </span>
                   <div className="flex items-center gap-1.5">
-                    {HERO_SLIDES.map((slide, idx) => (
-                      <button
-                        key={slide.id}
-                        type="button"
-                        onClick={() => setActiveSlide(idx)}
-                        className={`h-1.5 rounded-full transition-all duration-500 ${
-                          activeSlide === idx
-                            ? 'w-6 bg-cine-accent'
-                            : 'w-2 bg-white/30 hover:bg-white/60'
-                        }`}
-                        title={`Slide: ${slide.title}`}
-                        aria-label={`Slide ${idx + 1}`}
-                      />
-                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSlide(
+                          (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length
+                        )
+                      }
+                      className="w-7 h-7 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center text-cine-foreground/70 hover:text-cine-foreground hover:border-white/25 transition-colors"
+                      aria-label="Previous spotlight film"
+                    >
+                      <ChevronLeftIcon className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[11px] font-mono text-cine-muted px-1.5 tabular-nums">
+                      0{activeSlide + 1} / 0{HERO_SLIDES.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
+                      className="w-7 h-7 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center text-cine-foreground/70 hover:text-cine-foreground hover:border-white/25 transition-colors"
+                      aria-label="Next spotlight film"
+                    >
+                      <ChevronRightIcon className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-              </div>
-            </form>
-          </div>
 
-          {/* ── Stats row (bottom of hero, Template 2 pattern) ── */}
-          <div className="mt-auto pt-16 flex flex-col sm:flex-row gap-8 sm:gap-0">
-            {[
-              { value: '10K+', label: 'Movies & Shows' },
-              { value: '50+', label: 'Genres & Categories' },
-              { value: 'Daily', label: 'Trending Updates' },
-            ].map((stat, i) => (
-              <div
-                key={stat.label}
-                className={`sm:px-10 ${i < 2 ? 'sm:border-r border-white/10' : ''}`}
-              >
-                <div className="font-display font-700 text-3xl md:text-4xl text-cine-foreground tracking-tight">
-                  {stat.value}
+                <div className="flex gap-3.5 xl:gap-4 items-stretch">
+                  {/* Poster */}
+                  <div
+                    onClick={() => setSelectedMovie(slideMovie)}
+                    className="relative w-28 xl:w-36 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0 cursor-pointer border border-white/10 group"
+                  >
+                    <AppImage
+                      key={slideMovie.poster}
+                      src={slideMovie.poster}
+                      alt={`${slideMovie.title} poster`}
+                      fill
+                      priority
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                      sizes="150px"
+                    />
+                  </div>
+
+                  {/* Metadata */}
+                  <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                    <div>
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cine-gold/15 border border-cine-gold/25 text-cine-gold text-xs font-display font-bold">
+                          <StarIcon className="w-3 h-3" />
+                          {slideMovie.rating.toFixed(1)}
+                        </span>
+                        <span className="text-xs text-cine-muted font-body">{slideMovie.year}</span>
+                        <span className="text-xs text-cine-muted font-body hidden sm:inline">
+                          · {slideMovie.runtime}
+                        </span>
+                      </div>
+
+                      <h2 className="font-display font-bold text-lg sm:text-xl text-cine-foreground leading-snug line-clamp-2 mb-1.5">
+                        {slideMovie.title}
+                      </h2>
+
+                      {slideMovie.tagline && (
+                        <p className="font-editorial italic text-sm text-cine-primary/90 mb-2 line-clamp-1">
+                          &ldquo;{slideMovie.tagline}&rdquo;
+                        </p>
+                      )}
+
+                      <p className="text-xs text-cine-muted font-body line-clamp-3 leading-relaxed">
+                        {slideMovie.synopsis}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-3 mt-3 border-t border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => openTrailer(slideMovie)}
+                        className="btn-accent flex-1 min-w-0 py-2 px-2.5 xl:px-3 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <PlayIcon className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>Trailer</span>
+                      </button>
+
+                      <Link
+                        href={`/movie/${slideMovie.id}`}
+                        className="btn-ghost py-2 px-2.5 xl:px-3 rounded-lg text-xs whitespace-nowrap flex-shrink-0"
+                      >
+                        Details
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleWatchlist(slideMovie)}
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors flex-shrink-0 ${
+                          slideInWatchlist
+                            ? 'bg-cine-primary border-cine-primary text-cine-bg'
+                            : 'bg-white/[0.04] border-white/12 text-cine-foreground/75 hover:text-cine-foreground'
+                        }`}
+                        aria-label={slideInWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
+                      >
+                        {slideInWatchlist ? (
+                          <BookmarkSolidIcon className="w-3.5 h-3.5" />
+                        ) : (
+                          <BookmarkIcon className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-sm text-cine-muted font-body mt-1">{stat.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
 
-        {/* ── Scroll indicator ── */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 opacity-40">
-          <span className="text-[10px] font-body font-600 tracking-[0.2em] uppercase text-cine-foreground">
-            Scroll
-          </span>
-          <div className="w-px h-8 bg-gradient-to-b from-cine-foreground/40 to-transparent" />
+                {/* Slide Progress Dots */}
+                <div className="flex items-center gap-1.5 mt-4 pt-3 border-t border-white/[0.06]">
+                  {HERO_SLIDES.map((slide, idx) => (
+                    <button
+                      key={slide.movie.id}
+                      type="button"
+                      onClick={() => setActiveSlide(idx)}
+                      className={`h-1 rounded-full transition-all duration-300 ${
+                        activeSlide === idx
+                          ? 'flex-1 bg-cine-primary'
+                          : 'w-6 bg-white/15 hover:bg-white/30'
+                      }`}
+                      aria-label={`Show ${slide.movie.title}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Hero Movie Modal if selected */}
-      {selectedMovie && (
-        <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
-      )}
+      {selectedMovie && <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />}
     </>
   );
 }
